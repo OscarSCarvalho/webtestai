@@ -12,6 +12,7 @@ Ferramenta de automação de testes web com IA. Você descreve **o que quer test
 - [Pré-requisitos](#pré-requisitos)
 - [Instalação](#instalação)
 - [Escopo: a diretriz da IA](#escopo-a-diretriz-da-ia)
+- [Interface web](#interface-web)
 - [Como usar](#como-usar)
 - [O plano de cenários (plano.json)](#o-plano-de-cenários-planojson)
 - [Elementos detectados](#elementos-detectados)
@@ -108,6 +109,7 @@ Crie uma API key gratuita em [aistudio.google.com/app/apikey](https://aistudio.g
 
 ```env
 GEMINI_API_KEY=AIzaSy...sua_chave_aqui
+AI_MODEL=gemini-3.5-flash
 DEFAULT_BROWSER=chromium
 HEADLESS=true
 PAGE_TIMEOUT=30
@@ -176,9 +178,32 @@ massa_de_dados:
 
 ---
 
+## Interface web
+
+A forma mais prática de usar o Web Testaí. Na raiz do repositório:
+
+```bash
+streamlit run app.py
+```
+
+Abre no navegador (http://localhost:8501) com 4 passos, no estilo de ferramentas como o TestSprite:
+
+| Passo | O que você faz |
+|-------|----------------|
+| **1. O que testar** | Preenche a URL, o objetivo, os fluxos (um por linha) e, se houver, o usuário e a senha de login. Em *Mais opções*: outras páginas e o que fica fora do escopo |
+| **2. Revisar o plano** | Vê os cenários que a IA criou, marca quais vai rodar, confere os passos e o `.robot`. Fluxos que a IA não conseguiu cobrir aparecem em amarelo, com o motivo |
+| **3. Rodar** | Um clique. O log aparece ao vivo |
+| **4. Resultado** | Total de cenários que passaram e falharam, mensagem de erro, prints das falhas e download do `report.html`, do `log.html` e do escopo (sem a senha) para reutilizar |
+
+Na barra lateral: chave do Gemini (se não estiver no `.env`), ligar/desligar a IA, navegador, mostrar o navegador ao rodar, máximo de cenários e **carregar um escopo salvo** (`.yaml`), que preenche o formulário inteiro.
+
+> A interface só chama a mesma ferramenta da linha de comando (`webtestai/main.py`). Tudo o que ela gera fica na mesma pasta `webtestai/reports/`.
+
+---
+
 ## Como usar
 
-### Modo interativo (recomendado)
+### Modo interativo no terminal
 
 Na raiz do repositório:
 
@@ -231,6 +256,7 @@ python main.py --escopo webtestai/escopo.yaml --browser firefox --no-report
 | `--no-ai` | Usa o plano padrão (smoke) sem chamar a IA |
 | `--browser` | `chromium`, `firefox` ou `webkit` |
 | `--no-report` | Não abre o `report.html` no final |
+| `--saida PASTA` | Grava os arquivos nessa pasta (usado pela interface web) |
 
 > `python main.py` na raiz encaminha para `webtestai/main.py`. Os dois aceitam as mesmas opções.
 
@@ -378,6 +404,7 @@ reports/www_saucedemo_com_20261128_131500/
 | Variável | Padrão | Descrição |
 |----------|--------|-----------|
 | `GEMINI_API_KEY` | — | API key do Gemini. Sem ela, usa o plano padrão (smoke) |
+| `AI_MODEL` | `gemini-3.5-flash` | Modelo do Gemini. Se o Google desligar o modelo (erro 404), troque aqui |
 | `AI_TEMPERATURE` | `0.2` | Criatividade da IA. Baixa = previsível. Não suba acima de 0.5 |
 | `DEFAULT_BROWSER` | `chromium` | `chromium`, `firefox` ou `webkit` |
 | `BROWSER_CHANNEL` | — | Canal do browser (ex: `chrome`, `msedge`) |
@@ -385,7 +412,9 @@ reports/www_saucedemo_com_20261128_131500/
 | `PAGE_TIMEOUT` | `30` | Segundos para carregar cada página no mapeamento |
 | `MAX_ELEMENTS_PER_TYPE` | `40` | Máximo de elementos por tipo, por página |
 
-O modelo (`AI_MODEL = gemini-2.5-flash`) e o limite de tokens (`AI_MAX_TOKENS`) ficam em `config/settings.py`.
+O limite de tokens (`AI_MAX_TOKENS`) fica em `config/settings.py`.
+
+> **Privacidade:** no plano gratuito da API, o Google pode usar os dados enviados para melhorar os produtos dele. A IA recebe textos, labels e URLs das telas. Para sistemas internos ou de clientes, use o plano pago do Gemini ou o modo `--no-ai`.
 
 ---
 
@@ -394,8 +423,10 @@ O modelo (`AI_MODEL = gemini-2.5-flash`) e o limite de tokens (`AI_MAX_TOKENS`) 
 ```
 webtestai/                       ← raiz do repositório
 ├── README.md                    ← esta documentação
+├── app.py                       ← interface web (streamlit run app.py)
+├── .streamlit/config.toml       ← tema e opções da interface
 ├── main.py                      ← atalho para webtestai/main.py
-├── run_interactive.py           ← runner com menu interativo
+├── run_interactive.py           ← menu interativo no terminal
 │
 └── webtestai/                   ← código da ferramenta
     ├── main.py                  ← ponto de entrada CLI (orquestra as etapas)
@@ -473,6 +504,12 @@ Rode `--only-scrape` e abra o `elements.json`. Se o site demora para carregar, a
 set PYTHONIOENCODING=utf-8
 ```
 
+### Erro 404 ao chamar o Gemini
+O modelo foi desligado pelo Google. Troque `AI_MODEL` no `config/.env` por um modelo atual (lista em [ai.google.dev/gemini-api/docs/models](https://ai.google.dev/gemini-api/docs/models)).
+
+### Erro 429 ao chamar o Gemini
+Limite do plano gratuito atingido. A ferramenta tenta de novo sozinha algumas vezes. Se continuar, espere alguns minutos ou veja seus limites no Google AI Studio.
+
 ### `Executable doesn't exist ... chrome-headless-shell`
 O browser do Robot Framework não foi instalado. Rode `rfbrowser init`.
 
@@ -488,8 +525,9 @@ O browser do Robot Framework não foi instalado. Rode `rfbrowser init`.
 | PyYAML | 6.0+ | Leitura do escopo |
 | Robot Framework | 7.0+ | Execução dos testes |
 | Browser Library | 18.0+ | Keywords Playwright no Robot Framework |
-| Google Gemini 2.5 Flash | — | Planejamento dos cenários (REST API, JSON com schema) |
+| Google Gemini Flash (3.5 por padrão) | — | Planejamento dos cenários (REST API, JSON com schema) |
 | Rich | 13.7+ | Saída colorida no terminal |
+| Streamlit | 1.40+ | Interface web |
 
 ---
 

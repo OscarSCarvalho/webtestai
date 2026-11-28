@@ -33,6 +33,6 @@ REPORTS_DIR = ROOT_DIR / "reports"
 REPORTS_DIR.mkdir(exist_ok=True)
 
 # ── AI Model ─────────────────────────────────────────
-AI_MODEL      = "gemini-2.5-flash"
+AI_MODEL      = os.getenv("AI_MODEL", "gemini-3.5-flash")  # troque no .env quando sair modelo novo
 AI_MAX_TOKENS = 32768
 AI_TEMPERATURE: float = float(os.getenv("AI_TEMPERATURE", "0.2"))  # baixa = previsível, alta = criativo/aleatório

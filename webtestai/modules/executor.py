@@ -33,6 +33,28 @@ def dry_run(robot_file: Path, output_dir: Path) -> bool:
     return False
 
 
+def build_command(robot_file: Path, output_dir: Path, browser: str = "chromium", headed: bool = False) -> list:
+    """Monta o comando do Robot Framework (usado pela CLI e pela interface web)."""
+    variables = [
+        f"BROWSER:{browser}",
+        f"HEADLESS:{'False' if headed else 'True'}",
+        f"CHANNEL:{BROWSER_CHANNEL}",
+    ]
+    cmd = [
+        sys.executable, "-m", "robot",
+        "--outputdir",   str(output_dir),
+        "--output",      "output.xml",
+        "--log",         "log.html",
+        "--report",      "report.html",
+        "--loglevel",    "INFO",
+        "--consolewidth","120",
+    ]
+    for var in variables:
+        cmd += ["--variable", var]
+    cmd.append(str(robot_file))
+    return cmd
+
+
 def execute(robot_file: Path, output_dir: Path, browser: str = "chromium", headed: bool = False) -> bool:
     """
     Executa o arquivo .robot com Robot Framework.
@@ -43,28 +65,7 @@ def execute(robot_file: Path, output_dir: Path, browser: str = "chromium", heade
     logger.info(f"Saída:   {output_dir}")
 
     output_dir.mkdir(parents=True, exist_ok=True)
-
-    # Variáveis passadas para o Robot (override do .robot se necessário)
-    variables = [
-        f"BROWSER:{browser}",
-        f"HEADLESS:{'False' if headed else 'True'}",
-        f"CHANNEL:{BROWSER_CHANNEL}",
-    ]
-
-    cmd = [
-        sys.executable, "-m", "robot",
-        "--outputdir",   str(output_dir),
-        "--output",      "output.xml",
-        "--log",         "log.html",
-        "--report",      "report.html",
-        "--loglevel",    "INFO",
-        "--consolewidth","120",
-    ]
-
-    for var in variables:
-        cmd += ["--variable", var]
-
-    cmd.append(str(robot_file))
+    cmd = build_command(robot_file, output_dir, browser, headed)
 
     logger.info(f"Comando: {' '.join(cmd)}")
     logger.divider()

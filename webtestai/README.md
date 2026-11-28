@@ -10,6 +10,10 @@ escopo.yaml → scraper → IA (plano.json) → validador → .robot → dry-run
 
 A IA só **planeja** os cenários dentro do escopo, citando elementos pelo `uid`. O código valida o plano, escolhe os locators e gera o `.robot`.
 
+## Interface web
+
+Na raiz do repositório: `streamlit run app.py`. Ela só chama o `main.py` daqui com `--saida` e `--so-plano` e depois roda o `.robot` com `executor.build_command()`.
+
 ## Rodar a partir desta pasta
 
 ```bash
@@ -35,7 +39,8 @@ python main.py https://seusite.com                # sem escopo = só smoke test
 | Mudar o que é enviado à IA de cada elemento | `core/models.py` → `WebElement.for_ai()` |
 | Mudar a detecção de elementos ou o login automático | `modules/scraper.py` → `_JS_EXTRACT` / `_do_login()` |
 | Mudar a validação antes da execução | `modules/executor.py` → `dry_run()` |
-| Ajustar modelo, temperatura e tokens | `config/settings.py` / `config/.env` |
+| Trocar o modelo do Gemini | `config/.env` → `AI_MODEL` |
+| Ajustar temperatura e tokens | `config/.env` / `config/settings.py` |
 
 ## Módulos
 

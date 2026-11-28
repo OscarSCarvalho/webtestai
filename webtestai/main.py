@@ -36,6 +36,7 @@ Exemplos:
     )
     parser.add_argument("url", nargs="?", default=None, help="URL (opcional se estiver no escopo.yaml)")
     parser.add_argument("--escopo",     default=None, help="Arquivo YAML com objetivo, fluxos e login (a diretriz da IA)")
+    parser.add_argument("--saida",      default=None, help="Pasta de saída (padrão: reports/dominio_data)")
     parser.add_argument("--so-plano",   action="store_true", help="Gera plano.json e scenarios.robot mas não executa")
     parser.add_argument("--only-scrape",action="store_true", help="Só captura elementos, não executa testes")
     parser.add_argument("--no-ai",      action="store_true", help="Gera template padrão sem chamar a IA")
@@ -64,6 +65,7 @@ def main(
     no_report=False,
     escopo=None,
     so_plano=False,
+    saida=None,
 ):
     # Modo CLI: lê sys.argv quando chamado sem URL e sem escopo
     if url is None and escopo is None:
@@ -76,6 +78,7 @@ def main(
         no_report   = args.no_report
         escopo      = args.escopo
         so_plano    = args.so_plano
+        saida       = args.saida
     else:
         browser = browser or DEFAULT_BROWSER
 
@@ -91,7 +94,11 @@ def main(
     url   = scope["url"]
     logger.info(f"Escopo: {escopo or 'nenhum (modo smoke)'}")
 
-    report_dir = make_report_dir(url)
+    if saida:
+        report_dir = Path(saida)
+        report_dir.mkdir(parents=True, exist_ok=True)
+    else:
+        report_dir = make_report_dir(url)
     logger.info(f"Pasta de saída: {report_dir}")
 
     # ── Módulo 1: Scraping ────────────────────────────────────────────────────

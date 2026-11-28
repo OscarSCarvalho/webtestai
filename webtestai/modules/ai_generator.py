@@ -177,6 +177,11 @@ def _call_gemini(result: PageScrapeResult, scope: dict) -> dict:
                 time.sleep(wait)
                 continue
             logger.error(f"Erro HTTP {code}: {e.response.text[:300]}")
+            if code == 404:
+                logger.error(f"Modelo '{AI_MODEL}' não encontrado ou desligado pelo Google. "
+                             "Troque AI_MODEL no config/.env (veja ai.google.dev/gemini-api/docs/models).")
+            elif code in (400, 403):
+                logger.error("Confira a GEMINI_API_KEY no config/.env (aistudio.google.com/app/apikey).")
             raise
 
     candidate = data["candidates"][0]
