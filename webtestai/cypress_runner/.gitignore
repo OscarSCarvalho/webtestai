@@ -1,4 +1,5 @@
 node_modules/
+package-lock.json
 cypress/e2e/cenarios.cy.js
 cypress/screenshots/
 cypress/videos/
