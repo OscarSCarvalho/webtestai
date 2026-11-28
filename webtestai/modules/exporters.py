@@ -408,3 +408,26 @@ def build_tests(framework: str, plan: dict, result: PageScrapeResult, scope: dic
     path = out_dir / FRAMEWORKS[framework]["arquivo"]
     {"robot": build_robot, "playwright": build_playwright, "cypress": build_cypress}[framework](plan, result, scope, path)
     return path
+
+
+def regenerate(run_dir: Path, framework: str) -> Path:
+    """
+    Gera os testes de outro framework para um teste já mapeado/planejado,
+    a partir de elements.json + plano.json + escopo.yaml (sem chamar a IA nem o navegador).
+    """
+    from core.models import WebElement
+    from core.scope import load_scope
+    path = run_dir / FRAMEWORKS[framework]["arquivo"]
+    if path.exists():
+        return path
+    data = json.loads((run_dir / "elements.json").read_text(encoding="utf-8"))
+    fields = WebElement.__dataclass_fields__
+    result = PageScrapeResult(
+        url=data["url"], title=data["title"], pages=data.get("pages", []), login=data.get("login") or {},
+        elements=[WebElement(**{k: v for k, v in e.items() if k in fields}) for e in data["elements"]])
+    scope = load_scope(str(run_dir / "escopo.yaml"))
+    plan = json.loads((run_dir / "plano.json").read_text(encoding="utf-8"))
+    if not result.login and any(p.get("acao") == "login" for c in plan["cenarios"] for p in c["passos"]):
+        raise RuntimeError("Este teste foi mapeado numa versão antiga, sem os dados de login. "
+                           "Gere o plano de novo para trocar de framework.")
+    return build_tests(framework, plan, result, scope, run_dir)

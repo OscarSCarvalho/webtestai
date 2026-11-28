@@ -194,20 +194,8 @@ def test_file(run_dir: Path, fw: str) -> Path:
 
 def ensure_tests(run_dir: Path, fw: str) -> Path:
     """Gera os testes do framework a partir do plano já existente (sem chamar a IA de novo)."""
-    path = test_file(run_dir, fw)
-    if path.exists():
-        return path
-    from core.models import WebElement, PageScrapeResult
-    from core.scope import load_scope
-    from modules.exporters import build_tests
-    data = json.loads((run_dir / "elements.json").read_text(encoding="utf-8"))
-    fields = WebElement.__dataclass_fields__
-    result = PageScrapeResult(
-        url=data["url"], title=data["title"], pages=data.get("pages", []), login=data.get("login", {}),
-        elements=[WebElement(**{k: v for k, v in e.items() if k in fields}) for e in data["elements"]])
-    scope = load_scope(str(run_dir / "escopo.yaml"))
-    plan = json.loads((run_dir / "plano.json").read_text(encoding="utf-8"))
-    return build_tests(fw, plan, result, scope, run_dir)
+    from modules.exporters import regenerate
+    return regenerate(run_dir, fw)
 
 
 def zip_run(run_dir: Path) -> bytes:
@@ -376,7 +364,11 @@ if plan:
         st.rerun()
 
     # trocar de framework depois do plano não chama a IA de novo
-    tf = ensure_tests(run_dir, fw)
+    try:
+        tf = ensure_tests(run_dir, fw)
+    except RuntimeError as exc:
+        st.error(str(exc))
+        st.stop()
 
     hdr, act = st.columns([3, 2], vertical_alignment="bottom")
     with hdr:

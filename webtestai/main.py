@@ -105,6 +105,11 @@ def main(
     else:
         report_dir = make_report_dir(url)
     logger.info(f"Pasta de saída: {report_dir}")
+    if not (report_dir / "escopo.yaml").exists():      # necessário para trocar de framework depois
+        import yaml as _yaml
+        (report_dir / "escopo.yaml").write_text(
+            _yaml.safe_dump({k: v for k, v in scope.items() if v not in (None, [], "")},
+                            allow_unicode=True, sort_keys=False), encoding="utf-8")
 
     # ── Módulo 1: Scraping ────────────────────────────────────────────────────
     scrape_result = scrape(

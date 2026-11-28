@@ -173,6 +173,7 @@ class PageScrapeResult:
             "url": self.url,
             "title": self.title,
             "pages": self.pages,
+            "login": self.login,     # url e campos do login (sem senha) — usado ao trocar de framework
             "total": len(self.elements),
             "elements": [e.to_dict() for e in self.elements],
         }
