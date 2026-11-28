@@ -43,7 +43,7 @@ def ask_options() -> dict:
     console.print("  [bold cyan] [2][/bold cyan] Testes completos com IA  + headless (sem UI)")
     console.print("  [bold yellow][3][/bold yellow] Testes sem IA (template padrão) + browser visível")
     console.print("  [bold blue] [4][/bold blue] Apenas capturar elementos da página")
-    console.print("  [bold magenta][5][/bold magenta] Só gerar o plano e o .robot (revisar antes de rodar)")
+    console.print("  [bold magenta][5][/bold magenta] Só gerar o plano e os testes (revisar antes de rodar)")
 
     mode = Prompt.ask("\n  Escolha", choices=["1", "2", "3", "4", "5"], default="1")
 
@@ -53,12 +53,19 @@ def ask_options() -> dict:
         default="chromium",
     )
 
+    framework = Prompt.ask(
+        "  Framework dos testes",
+        choices=["robot", "playwright", "cypress"],
+        default="robot",
+    )
+
     return {
         "headed":      mode in ("1", "3"),
         "no_ai":       mode == "3",
         "only_scrape": mode == "4",
         "so_plano":    mode == "5",
         "browser":     browser,
+        "framework":   framework,
     }
 
 
@@ -87,6 +94,7 @@ def main():
         only_scrape = opts["only_scrape"],
         so_plano    = opts["so_plano"],
         escopo      = escopo,
+        framework   = opts["framework"],
     )
 
 

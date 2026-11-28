@@ -1,144 +1,189 @@
-# WebTestAI
+# 🤖 Web Testaí
 
-Ferramenta de automação de testes web com IA, que gera testes em **Robot Framework, Playwright ou Cypress**. Você descreve **o que quer testar** num arquivo de escopo. O WebTestAI abre o sistema no browser, faz login se precisar, mapeia os elementos visíveis de cada página (XPath, CSS, id, name, label, formulário), pede ao **Google Gemini** um **plano de cenários** dentro desse escopo e converte o plano em testes **Robot Framework**, que são validados e executados automaticamente.
+**Automação de testes web com IA.** Você descreve em português o que quer testar. O Web Testaí abre o sistema no navegador, mapeia os elementos de cada tela, pede ao Google Gemini um plano de cenários dentro do que você pediu e gera os testes prontos em **Robot Framework**, **Playwright** ou **Cypress**. Depois roda, mostra o resultado e gera um relatório.
 
-> **Princípio:** a IA decide *o que* testar, dentro do escopo. O código decide *como*: locators, keywords e sintaxe. A IA não escreve seletor e não testa nada fora do escopo.
+![Interface do Web Testaí: formulário do escopo](docs/img/interface-escopo.png)
+
+> **Princípio:** a IA decide **o que** testar, dentro do escopo que você escreveu. O código decide **como**: seletores, comandos e sintaxe de cada framework. A IA não inventa seletor e não testa nada fora do escopo.
 
 ---
 
 ## Sumário
 
-- [Como funciona](#como-funciona)
-- [Pré-requisitos](#pré-requisitos)
-- [Instalação](#instalação)
-- [Escopo: a diretriz da IA](#escopo-a-diretriz-da-ia)
-- [Interface web](#interface-web)
-- [Como usar](#como-usar)
-- [O plano de cenários (plano.json)](#o-plano-de-cenários-planojson)
-- [Elementos detectados](#elementos-detectados)
-- [Estratégia de locators](#estratégia-de-locators)
-- [Relatórios gerados](#relatórios-gerados)
-- [Configurações (config/.env)](#configurações-configenv)
-- [Estrutura do repositório](#estrutura-do-repositório)
-- [Modo sem IA](#modo-sem-ia)
-- [Solução de problemas](#solução-de-problemas)
-- [Tecnologias](#tecnologias)
+1. [O que a ferramenta faz](#1-o-que-a-ferramenta-faz)
+2. [Início rápido](#2-início-rápido)
+3. [Instalação completa](#3-instalação-completa)
+4. [Usando a interface web](#4-usando-a-interface-web)
+5. [Escrevendo o escopo](#5-escrevendo-o-escopo)
+6. [Linha de comando](#6-linha-de-comando)
+7. [Frameworks gerados](#7-frameworks-gerados)
+8. [Saídas e relatório](#8-saídas-e-relatório)
+9. [Como funciona por dentro](#9-como-funciona-por-dentro)
+10. [Mapeamento de elementos](#10-mapeamento-de-elementos)
+11. [Configurações (`.env`)](#11-configurações-env)
+12. [Estrutura do repositório](#12-estrutura-do-repositório)
+13. [Solução de problemas](#13-solução-de-problemas)
+14. [Sites validados](#14-sites-validados)
+15. [Limitações conhecidas](#15-limitações-conhecidas)
+16. [Histórico de evolução](#16-histórico-de-evolução)
+17. [Tecnologias](#17-tecnologias)
 
 ---
 
-## Como funciona
+## 1. O que a ferramenta faz
 
-```
-escopo.yaml ─┐
-             ▼
-[1 Scraper] → [2 IA: plano.json] → [3 Validador] → [4 Gerador .robot] → [5 Dry-run] → [6 Robot Framework] → Relatório
-```
+| Você faz | A ferramenta faz |
+|----------|------------------|
+| Informa a URL, o objetivo e os fluxos que quer testar (um por linha) | Abre o site, faz login se precisar e mapeia os elementos de cada página |
+| Revisa o plano de cenários | A IA cria os cenários, citando só elementos que existem; o validador descarta o que for inventado |
+| Escolhe o framework | Gera o código em Robot Framework, Playwright ou Cypress, a partir do mesmo plano |
+| Clica em **Rodar** | Executa, mostra quem passou e quem falhou, com prints das falhas e relatório HTML |
 
-| Etapa | Módulo | O que faz |
-|-------|--------|-----------|
-| 1 | `scraper.py` | Abre o browser com Playwright, faz login automático (se configurado) e mapeia os elementos **visíveis** da página inicial, da página pós-login e das `paginas_extras`. Cada elemento recebe um `uid` (ex: `E12`), label, formulário (`form`) e indica se é o botão de envio |
-| 2 | `ai_generator.py` → `generate_plan()` | Envia à IA o **escopo** (objetivo, fluxos, fora do escopo), a massa de dados e os elementos agrupados por página. A IA devolve um **plano em JSON** (formato forçado por schema, temperatura 0.2) |
-| 3 | `ai_generator.py` → `validate_plan()` | Descarta cenários que citam elementos inexistentes, usam ações inválidas ou não têm verificação. O que for descartado aparece como **"Não coberto"**, com o motivo |
-| 4 | `ai_generator.py` → `build_robot()` | Converte o plano em `.robot` de forma determinística, com locators vindos do scraper e keywords fixas da Browser Library |
-| 5 | `executor.py` → `dry_run()` | Roda `robot --dryrun` para validar sintaxe, keywords e variáveis antes de abrir o browser |
-| 6 | `executor.py` → `execute()` | Executa os testes com Robot Framework e Browser Library |
-| 7 | `reporter.py` | Mostra o resumo e abre o `report.html` |
-
-### Por que em duas etapas?
-
-Na versão anterior, a IA recebia só a URL, uma foto da página inicial e a ordem "gere no mínimo 5 cenários". Sem diretriz, ela inventava fluxos e seletores e fazia testes aleatórios. Agora:
-
-| Antes | Agora |
-|-------|-------|
-| Só a URL, sem objetivo | `escopo.yaml` com objetivo, fluxos e o que fica fora |
-| "Gere no mínimo 5 cenários" | Cada fluxo do escopo vira pelo menos 1 cenário, até `max_cenarios` |
-| Temperatura padrão (alta) | Temperatura 0.2: mesmo site, mesmo plano |
-| Só a primeira tela | Login automático + várias páginas |
-| Elementos invisíveis incluídos | Só elementos visíveis |
-| Campos soltos, sem formulário | Campos com `label`, `form` e botão `submit` |
-| A IA escrevia o `.robot` e os locators | A IA escreve um plano. O código gera o `.robot` |
-| Nenhuma validação | Validação do plano + `robot --dryrun` |
+**Destaques:**
+- **Escopo como diretriz:** sem fluxos, a IA faz só um smoke test, sem inventar regra de negócio.
+- **Três frameworks, um plano:** trocar de framework não chama a IA de novo.
+- **Mapeamento robusto:** seletor único testado no navegador, rótulos ligados aos campos, submenus, abas, combos customizados (select2, multiselect), iframes e alertas.
+- **Anúncios bloqueados** no mapeamento e na execução.
+- **Relatório próprio** (`relatorio.html`) no mesmo formato para os três frameworks.
+- **Interface web** com tema claro e escuro.
 
 ---
 
-## Pré-requisitos
-
-- Python 3.10 ou superior
-- Node.js (necessário para o `rfbrowser init`)
-- API key gratuita do Google Gemini (opcional: sem ela, roda o modo smoke sem IA)
-
----
-
-## Instalação
-
-### 1. Clonar o repositório
+## 2. Início rápido
 
 ```bash
 git clone https://github.com/OscarSCarvalho/webtestai.git
 cd webtestai
-```
-
-### 2. Criar e ativar o ambiente virtual
-
-```bash
 python -m venv .venv
-
-# Windows
-.venv\Scripts\activate
-
-# macOS / Linux
-source .venv/bin/activate
+source .venv/bin/activate              # Windows (PowerShell): .venv\Scripts\activate
+pip install -r webtestai/requirements.txt
+playwright install chromium
+rfbrowser init
+cp webtestai/config/.env.example webtestai/config/.env   # coloque sua GEMINI_API_KEY
+streamlit run app.py
 ```
 
-### 3. Instalar as dependências Python
+Abre em **http://localhost:8501**. Para um primeiro teste, use o Saucedemo (usuário `standard_user`, senha `secret_sauce`).
 
+---
+
+## 3. Instalação completa
+
+### Pré-requisitos
+
+| Item | Para quê |
+|------|----------|
+| Python 3.10+ | A ferramenta |
+| Node.js (LTS) | `rfbrowser init` (Robot Framework) e Cypress |
+| Chave do Google Gemini (gratuita) | Planejamento com IA. Sem chave, a ferramenta faz só um smoke test |
+
+### Passo a passo
+
+**1. Clonar e criar o ambiente virtual**
+```bash
+git clone https://github.com/OscarSCarvalho/webtestai.git
+cd webtestai
+python -m venv .venv
+```
+Ative o ambiente:
+- Windows (PowerShell): `.venv\Scripts\activate`
+- Windows (Git Bash): `source .venv/Scripts/activate`
+- macOS/Linux: `source .venv/bin/activate`
+
+**2. Instalar as dependências Python**
 ```bash
 pip install -r webtestai/requirements.txt
 ```
 
-### 4. Instalar os browsers
-
+**3. Instalar os navegadores**
 ```bash
-playwright install chromium     # usado pelo scraper
+playwright install chromium     # usado no mapeamento e nos testes Playwright
 rfbrowser init                  # usado pelo Robot Framework (Browser Library)
 ```
 
-### 5. Configurar a API key do Gemini
+**4. Configurar a chave do Gemini**
 
-Crie uma API key gratuita em [aistudio.google.com/app/apikey](https://aistudio.google.com/app/apikey). Depois copie `webtestai/config/.env.example` para `webtestai/config/.env` e preencha:
+Crie a chave em [aistudio.google.com/app/apikey](https://aistudio.google.com/app/apikey), copie `webtestai/config/.env.example` para `webtestai/config/.env` e preencha `GEMINI_API_KEY`. As demais opções estão na [seção 11](#11-configurações-env).
 
-```env
-GEMINI_API_KEY=AIzaSy...sua_chave_aqui
-AI_MODEL=gemini-3.5-flash
-DEFAULT_BROWSER=chromium
-HEADLESS=true
-PAGE_TIMEOUT=30
-MAX_ELEMENTS_PER_TYPE=40
-AI_TEMPERATURE=0.2
+**5. (Opcional) Instalar o Cypress**
+
+Só é necessário para **rodar** testes Cypress pela ferramenta; sem isso, o arquivo `.cy.js` continua sendo gerado. Uma vez só (baixa cerca de 500 MB):
+```bash
+cd webtestai/cypress_runner
+npm install
+npx cypress verify          # deve mostrar "Verified Cypress!"
 ```
+
+> **Git Bash no Windows:** use barras normais nos caminhos (`cd webtestai/cypress_runner`). O Git Bash não entende `C:\...`.
 
 ---
 
-## Escopo: a diretriz da IA
+## 4. Usando a interface web
 
-O arquivo `webtestai/escopo.yaml` diz à IA **o que testar**. Sem escopo, a ferramenta faz apenas um smoke test (carregamento + menu principal) e não inventa fluxos de negócio.
+```bash
+streamlit run app.py
+```
 
-Crie um arquivo por sistema, por exemplo `escopo_saucedemo.yaml` ou `escopo_erp.yaml`:
+A tela mostra o progresso em 4 passos: **Escopo → Plano → Execução → Resultado**.
+
+![Plano revisado e resultado na interface](docs/img/interface-plano-resultado.png)
+
+| Passo | O que você faz |
+|-------|----------------|
+| **1. O que testar** | URL, objetivo, fluxos (um por linha), usuário e senha de login. Em *Mais opções*: outras páginas para mapear e o que fica fora do escopo |
+| **2. Revise o plano** | Tabela com os cenários da IA: marque quais vai rodar. Veja os passos de cada cenário e o código gerado. Fluxos que a IA não conseguiu cobrir aparecem em amarelo, com o motivo |
+| **3. Rodar** | Um clique, com o log ao vivo |
+| **4. Resultado** | Placar (cenários, passaram, falharam, % de sucesso), tabela com mensagens de erro, prints das falhas e downloads |
+
+### Barra lateral
+
+| Opção | Descrição |
+|-------|-----------|
+| **Gerar testes em** | Robot, Playwright ou Cypress. Pode trocar depois de gerar o plano: o código é refeito sem chamar a IA |
+| Chave do Gemini | Aparece se a chave não estiver no `.env` |
+| Usar IA para planejar | Desligado = plano padrão (smoke) |
+| Navegador | chromium, firefox ou webkit |
+| Mostrar navegador ao rodar | Abre a janela do navegador durante a execução |
+| Máximo de cenários | Limite do plano (padrão 8) |
+| Escopo salvo | Carrega um `.yaml` e preenche o formulário inteiro |
+
+### Botões
+
+| Botão | Onde | O que faz |
+|-------|------|-----------|
+| **Novo teste** | Cabeçalho | Limpa o formulário e o plano (os testes gerados continuam em `webtestai/reports/`) |
+| **Escuro / Claro** | Cabeçalho | Alterna o tema |
+| **Salvar testes** | Passo 2 | Baixa um `.zip` com o plano, os testes de cada framework gerado, relatórios e escopo (sem a senha) |
+| **Apagar testes** | Passo 2 | *Apagar este teste* ou *Apagar todos os testes gerados* |
+| **Relatório** / **Log da execução** | Resultado | `relatorio.html` e `execucao.log`, em qualquer framework |
+| **Relatório Robot** / **Log Robot** | Resultado | `report.html` e `log.html` nativos (só Robot) |
+
+![Interface no tema escuro](docs/img/interface-escuro.png)
+
+> A interface só chama a mesma ferramenta da linha de comando (`webtestai/main.py`). Tudo fica em `webtestai/reports/`.
+
+---
+
+## 5. Escrevendo o escopo
+
+O escopo diz à IA **o que testar**. Na interface ele é o formulário; na linha de comando, um arquivo `.yaml` (o exemplo está em `webtestai/escopo.yaml`). Crie um por sistema.
 
 ```yaml
-url: https://www.saucedemo.com
+url: https://www.saucedemo.com/
 
 objetivo: >
-  Loja virtual. Validar login, adição de produto ao carrinho e início do checkout.
+  Loja virtual de treino. Validar login, adição de produtos ao carrinho e início do checkout.
 
 fluxos:
-  - Login com usuário e senha válidos deve abrir a lista de produtos
-  - Login com senha errada deve mostrar mensagem de erro
-  - Adicionar um produto ao carrinho e conferir que o contador mostra 1
+  - Login com usuário e senha válidos deve abrir a página de produtos (inventory)
+  - Login com senha errada deve mostrar a mensagem Username and password do not match
+  - Login com o usuário locked_out_user deve mostrar a mensagem has been locked out
+  - Adicionar um produto ao carrinho deve mostrar 1 no ícone do carrinho
+  - No carrinho, clicar em Checkout deve abrir o formulário com nome, sobrenome e CEP
 
 fora_do_escopo:
-  - Links de redes sociais
-  - Rodapé
+  - Menu lateral (About, Reset App State)
+  - Links de redes sociais do rodapé
 
 login:
   usuario: standard_user
@@ -146,165 +191,165 @@ login:
 
 paginas_extras:
   - https://www.saucedemo.com/cart.html
+  - https://www.saucedemo.com/checkout-step-one.html
 
 max_cenarios: 8
-
-massa_de_dados:
-  nome: Oscar
-  email: teste@athostecnologia.com.br
-  cpf: 137.208.120-81
 ```
 
-### Campos do escopo
+### Campos
 
 | Campo | Obrigatório | Descrição |
 |-------|-------------|-----------|
-| `url` | sim* | Página inicial. *A URL passada na linha de comando tem prioridade |
-| `objetivo` | recomendado | O que o sistema faz e o que deve ser validado (1 a 3 frases) |
-| `fluxos` | recomendado | Um fluxo por linha, em português. Cada um vira pelo menos 1 cenário |
-| `fora_do_escopo` | não | O que a IA não deve testar |
-| `login.usuario` / `login.senha` | não | Ativa o login automático antes de mapear as páginas internas |
-| `login.url` | não | Página de login, se for diferente da `url` |
-| `login.usuario_campo` / `senha_campo` / `botao_entrar` | não | Seletores (formato Playwright, ex: `#user-name`), só se a detecção automática falhar |
-| `paginas_extras` | não | Outras páginas para mapear (acessadas depois do login) |
-| `max_cenarios` | não | Limite de cenários (padrão: 8) |
-| `massa_de_dados` | não | Dados para formulários. Com `login` no escopo, `${LOGIN}` e `${SENHA}` passam a ser o usuário e a senha do login (a não ser que você defina `login`/`senha` aqui). Viram `${NOME}`, `${EMAIL}` etc. no `.robot`. Valores omitidos usam o padrão do `core/scope.py` |
+| `url` | Sim | Página inicial. Na linha de comando, a URL passada como argumento tem prioridade |
+| `objetivo` | Recomendado | O que o sistema faz e o que deve ser validado (1 a 3 frases) |
+| `fluxos` | Recomendado | Um fluxo por linha. Cada um vira pelo menos 1 cenário |
+| `fora_do_escopo` | Não | O que a IA não deve testar |
+| `login.usuario` / `login.senha` | Não | Ativa o login automático antes de mapear as páginas internas |
+| `login.url` | Não | Página de login, se for diferente da `url` |
+| `login.usuario_campo` / `senha_campo` / `botao_entrar` | Não | Seletores (formato Playwright, ex: `#user-name`), só se a detecção automática falhar |
+| `paginas_extras` | Não | Outras páginas para mapear, acessadas depois do login |
+| `max_cenarios` | Não | Limite de cenários (padrão 8) |
+| `massa_de_dados` | Não | Dados para formulários (`${NOME}`, `${EMAIL}`, `${CPF}`, `${CNPJ}`...). Com login no escopo, `${LOGIN}` e `${SENHA}` passam a ser as credenciais do login. Valores omitidos usam o padrão de `core/scope.py` |
 
-### Dicas para escrever bons fluxos
+### Dicas para bons fluxos
 
-- Escreva o **resultado esperado**: "Login com senha errada **deve mostrar mensagem de erro**".
-- Se você souber a mensagem exata, inclua no fluxo: "deve mostrar *Usuário ou senha inválidos*". A IA usa esse texto na verificação.
-- Se aparecer **"Não coberto: tela X não foi mapeada"**, adicione a URL dessa tela em `paginas_extras`.
-
----
-
-## Interface web
-
-A forma mais prática de usar o Web Testaí. Na raiz do repositório:
-
-```bash
-streamlit run app.py
-```
-
-Abre no navegador (http://localhost:8501), com tema claro ou escuro, e mostra o progresso em 4 passos:
-
-| Passo | O que você faz |
-|-------|----------------|
-| **1. Escopo** | Preenche a URL, o objetivo, os fluxos (um por linha) e, se houver, o usuário e a senha de login. Em *Mais opções*: outras páginas e o que fica fora do escopo |
-| **2. Plano** | Vê os cenários que a IA criou, marca quais vai rodar, confere os passos e o código gerado. Fluxos que a IA não conseguiu cobrir aparecem em amarelo, com o motivo |
-| **3. Execução** | Um clique. O log aparece ao vivo |
-| **4. Resultado** | Cenários que passaram e falharam, porcentagem de sucesso, mensagem de erro e prints das falhas |
-
-### Botões
-
-| Botão | Onde | O que faz |
-|-------|------|-----------|
-| **Novo teste** | cabeçalho | Limpa o formulário e o plano (os testes já gerados continuam em `webtestai/reports/`) |
-| **Escuro / Claro** | cabeçalho | Alterna o tema |
-| **Salvar testes** | passo 2 | Baixa um `.zip` com o plano, os testes em cada framework gerado, os relatórios e o escopo (sem a senha) |
-| **Apagar testes** | passo 2 | *Apagar este teste* (só a pasta atual) ou *Apagar todos os testes gerados* (limpa `webtestai/reports/`) |
-
-### Frameworks
-
-Escolha na barra lateral, em **Gerar testes em**:
-
-| Framework | Arquivo gerado | Roda pela interface |
-|-----------|----------------|---------------------|
-| **Robot Framework** | `scenarios.robot` (Browser Library) | Sim |
-| **Playwright** | `test_cenarios.py` + `conftest.py` (Python + pytest) | Sim |
-| **Cypress** | `cenarios.cy.js` | Sim, depois de instalar o Cypress uma vez (abaixo) |
-
-O plano da IA não depende de framework: **trocar o framework depois de gerar o plano não chama a IA de novo**, só gera o código no outro formato.
-
-**Instalar o Cypress (uma vez, precisa do Node.js):**
-```bash
-cd webtestai/cypress_runner
-npm install
-```
-Depois reinicie a interface. Sem isso, o arquivo Cypress continua sendo gerado e pode ser baixado.
-
-Na barra lateral também ficam: chave do Gemini (se não estiver no `.env`), ligar/desligar a IA, navegador, mostrar o navegador ao rodar, máximo de cenários e **carregar um escopo salvo** (`.yaml`), que preenche o formulário inteiro.
-
-> A interface só chama a mesma ferramenta da linha de comando (`webtestai/main.py`). Tudo o que ela gera fica em `webtestai/reports/`.
+- **Escreva o resultado esperado:** "Login com senha errada **deve mostrar a mensagem** ...".
+- **Se souber a mensagem exata, inclua no fluxo, sem aspas.** A IA usa esse texto na verificação.
+- **Mapeie as telas que o fluxo usa:** apareceu *"Não coberto: tela X não foi mapeada"*? Acrescente a URL em *Outras páginas*.
+- **Para "deve abrir a página X"**, basta a IA verificar a URL; a página de destino não precisa estar mapeada.
+- **Cenário negativo** (campo inválido ou vazio): o balão de validação do navegador ("Preencha este campo") não é texto da página. Escreva "deve continuar na página de cadastro".
 
 ---
 
-## Como usar
-
-### Modo interativo no terminal
-
-Na raiz do repositório:
+## 6. Linha de comando
 
 ```bash
-python run_interactive.py
-```
-
-O runner pergunta o arquivo de escopo (Enter usa o `webtestai/escopo.yaml`; `-` roda sem escopo e pede a URL), o modo e o browser:
-
-```
-[1] Testes completos com IA  + browser visível   (recomendado)
-[2] Testes completos com IA  + headless (sem UI)
-[3] Testes sem IA (template padrão) + browser visível
-[4] Apenas capturar elementos da página
-[5] Só gerar o plano e o .robot (revisar antes de rodar)
-```
-
-### Linha de comando
-
-```bash
-# Gera o plano e o .robot, valida com dry-run e NÃO executa (revise o plano.json)
+# Gera plano e testes, valida e NÃO executa (para revisar o plano.json)
 python main.py --escopo webtestai/escopo.yaml --so-plano
 
-# Gera e executa com o browser visível
-python main.py --escopo webtestai/escopo.yaml --headed
+# Gera e executa, com o navegador visível, em Playwright
+python main.py --escopo webtestai/escopo.yaml --headed --framework playwright
 
-# Sem argumentos: usa webtestai/escopo.yaml se o arquivo existir
+# Sem argumentos: usa webtestai/escopo.yaml se existir
 python main.py
 
-# Só a URL, sem escopo: faz apenas smoke test
+# Só a URL, sem escopo: apenas smoke test
 python main.py https://seusite.com
 
 # Só mapear os elementos (gera elements.json)
 python main.py --escopo webtestai/escopo.yaml --only-scrape
 
-# Sem IA (não precisa de API key)
+# Sem IA (não precisa de chave)
 python main.py --escopo webtestai/escopo.yaml --no-ai
-
-# Outro browser / sem abrir o relatório no final
-python main.py --escopo webtestai/escopo.yaml --browser firefox --no-report
 ```
 
 | Opção | Descrição |
 |-------|-----------|
 | `url` | URL do sistema (opcional se estiver no escopo) |
 | `--escopo ARQUIVO` | Arquivo YAML de escopo |
-| `--so-plano` | Gera `plano.json` e `scenarios.robot`, valida e para |
-| `--headed` | Mostra o browser |
-| `--only-scrape` | Só captura os elementos |
-| `--no-ai` | Usa o plano padrão (smoke) sem chamar a IA |
-| `--browser` | `chromium`, `firefox` ou `webkit` |
-| `--no-report` | Não abre o `report.html` no final |
-| `--saida PASTA` | Grava os arquivos nessa pasta (usado pela interface web) |
 | `--framework` | `robot` (padrão), `playwright` ou `cypress` |
+| `--so-plano` | Gera `plano.json` e os testes, valida e para |
+| `--headed` | Mostra o navegador |
+| `--only-scrape` | Só mapeia os elementos |
+| `--no-ai` | Plano padrão (smoke), sem chamar a IA |
+| `--browser` | `chromium`, `firefox` ou `webkit` |
+| `--saida PASTA` | Grava tudo nessa pasta (usado pela interface) |
+| `--no-report` | Não abre o relatório no final |
 
-> `python main.py` na raiz encaminha para `webtestai/main.py`. Os dois aceitam as mesmas opções.
+`python main.py` na raiz encaminha para `webtestai/main.py`; os dois aceitam as mesmas opções.
+
+**Menu no terminal:** `python run_interactive.py` pergunta o escopo, o modo (completo, sem IA, só mapear, só plano), o navegador e o framework.
 
 ---
 
-## O plano de cenários (plano.json)
+## 7. Frameworks gerados
 
-A IA devolve um plano neste formato:
+Os três saem do mesmo `plano.json`, com os mesmos seletores e os mesmos ajustes automáticos.
+
+| Framework | Arquivo | Como roda | Rodar por fora da ferramenta |
+|-----------|---------|-----------|------------------------------|
+| **Robot Framework** | `scenarios.robot` | Browser Library (Playwright) | `robot scenarios.robot` |
+| **Playwright** | `test_cenarios.py` + `conftest.py` | Python + pytest, print da tela nas falhas | `pytest test_cenarios.py -v` |
+| **Cypress** | `cenarios.cy.js` | Pasta `webtestai/cypress_runner` (Node + Cypress) | Copie para `cypress/e2e/` de um projeto Cypress e rode `npx cypress run` |
+
+Como cada framework trata os casos especiais:
+
+| Situação | Robot | Playwright | Cypress |
+|----------|-------|------------|---------|
+| Iframe | `css=#frame >>> seletor` | `frame_locator()` | `contentDocument.body` + `cy.wrap` (sem plugin) |
+| Alerta / prompt | `Handle Future Dialogs` | `page.once("dialog")` | `cy.on('window:confirm')` + `cy.stub(prompt)` |
+| Nova aba | `Switch Page NEW` | `context.expect_page()` | Abre na mesma aba e volta (o Cypress não controla abas) |
+| Submenu (hover) | `Hover` no menu | `.hover()` | `.trigger('mouseover')` + `click({force:true})` |
+| Anúncios | Regras de DNS do Chromium | `context.route` | `cy.intercept` |
+| Login | Keyword `Fazer Login` | Função `fazer_login(page)` | Função `login()` |
+
+---
+
+## 8. Saídas e relatório
+
+Cada execução cria uma pasta em `webtestai/reports/` com o nome `dominio_AAAAMMDD_HHMMSS`:
+
+```
+reports/www_saucedemo_com_20261128_131500/
+├── escopo.yaml        ← o que foi pedido (usado para trocar de framework)
+├── elements.json      ← elementos mapeados, com uid, e dados do login (sem senha)
+├── plano.json         ← cenários da IA + fluxos não cobertos
+├── scenarios.robot    ← Robot Framework          ┐
+├── test_cenarios.py   ← Playwright (+conftest.py) ├ conforme os frameworks gerados
+├── cenarios.cy.js     ← Cypress                  ┘
+├── relatorio.html     ← relatório do Web Testaí (qualquer framework)
+├── execucao.log       ← tudo o que apareceu durante a execução
+└── report.html, log.html, output.xml   ← nativos do Robot (só Robot)
+```
+
+### relatorio.html
+
+![Relatório HTML do Web Testaí](docs/img/relatorio.png)
+
+Um único arquivo, que abre em qualquer navegador e pode ser enviado por e-mail:
+- placar e barra de sucesso;
+- cada cenário com status, tempo, fluxo do escopo e passos em português (`preencher "Usuário" → oscar`);
+- falhas primeiro e já abertas, com a mensagem de erro e o **print da tela embutido**;
+- fluxos não cobertos pelo plano.
+
+---
+
+## 9. Como funciona por dentro
+
+```
+escopo ─┐
+        ▼
+[1 Mapeamento] → [2 IA: plano.json] → [3 Validador] → [4 Ajustes] → [5 Gerador] → [6 Validação] → [7 Execução] → [8 Relatório]
+  scraper.py       ai_generator.py      validate_plan   final_steps    exporters.py   executor.py     executor.py     report_html.py
+```
+
+| Etapa | O que acontece |
+|-------|----------------|
+| **1. Mapeamento** | Abre o site, bloqueia anúncios, faz login, mapeia a página inicial, a pós-login e as páginas extras. Lê iframes e clica em abas e combos para achar o que está escondido |
+| **2. Plano (IA)** | Gemini recebe o escopo, a massa de dados e os elementos por página; devolve JSON (schema forçado, temperatura 0.2) citando elementos pelo `uid` |
+| **3. Validador** | Descarta cenários com `uid` inexistente, ação inválida, valor faltando, `login` sem login no escopo ou sem nenhuma verificação. Vira "Não coberto", com o motivo |
+| **4. Ajustes automáticos** | Navegação automática, abertura de aba/lista/submenu antes de usar o item, `selecionar` em combo customizado vira clique na opção, aspas removidas dos valores |
+| **5. Gerador** | Converte em Robot, Playwright ou Cypress, com os seletores do mapeamento |
+| **6. Validação** | Robot: estrutura do `.robot`. Playwright: `pytest --collect-only`. Cypress: `node --check` |
+| **7. Execução** | Roda no framework escolhido; resultados lidos de `output.xml` (Robot) ou `junit.xml` (Playwright e Cypress) |
+| **8. Relatório** | `relatorio.html` + `execucao.log` |
+
+### Por que em duas etapas?
+
+No início, a IA recebia só a URL e a ordem "gere no mínimo 5 cenários", escrevia o `.robot` inteiro e inventava seletores: os testes eram aleatórios. Agora a IA só **planeja** dentro do escopo, e o código faz o resto. Isso também permite gerar os três frameworks do mesmo plano.
+
+### O plano (`plano.json`)
 
 ```json
 {
   "cenarios": [
     {
-      "nome": "Login Invalido Mostra Erro",
+      "nome": "Login Senha Invalida",
       "fluxo": "Login com senha errada deve mostrar mensagem de erro",
       "tags": ["negativo"],
       "passos": [
-        { "acao": "preencher", "elemento": "E1", "valor": "standard_user" },
-        { "acao": "preencher", "elemento": "E2", "valor": "senha_errada" },
+        { "acao": "preencher", "elemento": "E1", "valor": "${LOGIN}" },
+        { "acao": "preencher", "elemento": "E2", "valor": "errada" },
         { "acao": "clicar",    "elemento": "E3" },
         { "acao": "verificar_texto", "valor": "do not match" }
       ]
@@ -316,89 +361,58 @@ A IA devolve um plano neste formato:
 }
 ```
 
-Você pode **editar o `plano.json`** e regenerar o `.robot`, ou ajustar o escopo e rodar de novo.
+### Ações do plano
 
-### Ações permitidas
+| Ação | Usa | Observação |
+|------|-----|------------|
+| `abrir` | valor (URL ou caminho) | |
+| `login` | — | Login configurado no escopo |
+| `clicar` | elemento | Itens escondidos (submenu, aba, opção de combo) são abertos antes, automaticamente |
+| `preencher` | elemento + valor | Valor vazio = limpar |
+| `selecionar` | elemento + valor | Para `<select>`; em combo customizado vira clique na opção |
+| `marcar` / `desmarcar` | elemento | Checkbox e rádio |
+| `pressionar` | valor (tecla) | Enter, Tab, Escape |
+| `passar_mouse` | elemento | |
+| `abrir_nova_aba` | elemento | Já confere que a aba nova abriu |
+| `aceitar_alerta` | valor opcional (texto do prompt) | **Antes** do clique que abre o alerta |
+| `cancelar_alerta` | — | **Antes** do clique que abre o alerta/confirm |
+| `verificar_visivel` | elemento | |
+| `verificar_texto` | valor | Texto em qualquer lugar da página |
+| `verificar_valor` | elemento + valor | Vazio = campo limpo; em `<select>` confere a opção escolhida |
+| `verificar_marcado` / `verificar_desmarcado` | elemento | |
+| `verificar_url` / `verificar_titulo` | valor | Contém o trecho |
 
-| Ação | Usa | Vira no Robot |
-|------|-----|---------------|
-| `abrir` | valor (URL ou caminho) | `Go To` + `Wait For Load State` |
-| `login` | — | keyword `Fazer Login` (do escopo) |
-| `clicar` | elemento | `Aguardar E Clicar` |
-| `preencher` | elemento + valor | `Preencher Campo` |
-| `selecionar` | elemento + valor | `Select Options By ... label` |
-| `marcar` / `desmarcar` | elemento | `Check Checkbox` / `Uncheck Checkbox` |
-| `pressionar` | valor (tecla) | `Keyboard Key press` |
-| `passar_mouse` | elemento | `Hover` |
-| `abrir_nova_aba` | elemento | `Abrir E Validar Nova Aba` |
-| `aceitar_alerta` | valor opcional (texto do prompt) — **antes** do clique que abre o alerta | `Handle Future Dialogs action=accept prompt_input=...` |
-| `cancelar_alerta` | — **antes** do clique que abre o alerta/confirm | `Handle Future Dialogs action=dismiss` |
-| `verificar_visivel` | elemento | `Wait For Elements State ... visible` |
-| `verificar_texto` | valor | `Get Text css=body *= valor` |
-| `verificar_valor` | elemento + valor (vazio = campo limpo) | `Get Text ... == valor` (em `<select>`: `Get Selected Options ... label == valor`) |
-| `verificar_marcado` / `verificar_desmarcado` | elemento | `Get Checkbox State ... == checked/unchecked` |
-| `verificar_url` | valor | `Get Url *= valor` |
-| `verificar_titulo` | valor | `Get Title *= valor` |
+### Ajustes automáticos
 
-### Ajustes automáticos antes de gerar o `.robot`
-
-- **Navegação automática:** se um passo usa um elemento de outra página e a ferramenta sabe em que página o teste está (início, depois de `abrir`, depois de `login` ou depois de clicar num link com `href`), ela insere `Go To` para a página certa. Depois de clicar num botão, a página atual fica "desconhecida" e nada é inserido.
-- **`selecionar` em combo customizado:** se a IA usar `selecionar` num campo que não é `<select>`, vira clique na opção com aquele texto (a opção mapeada, ou `text="..."` visível).
+- **Navegação automática:** se um passo usa um elemento de outra página e a ferramenta sabe onde está (início, depois de `abrir`, depois de `login` ou depois de clicar num link com `href`), insere a navegação. Depois de clicar num botão, a página fica "desconhecida" e nada é inserido.
+- **Conteúdo escondido:** antes de usar um item com `abre_com`, abre o submenu (hover), a aba ou a lista (clique), sem repetir se já estiver aberto.
+- **Combo customizado:** `selecionar` num campo que não é `<select>` vira clique na opção com aquele texto. Se a IA escolheu o campo errado e a opção existe em outro combo da página, usa o combo certo.
 - **Aspas:** valores copiados com aspas do fluxo são limpos.
 
-### Regras do validador
-
-Um cenário é **descartado** (e listado em "Não coberto") quando:
-- cita um `uid` que não foi mapeado;
-- usa uma ação fora da lista;
-- tem uma ação que exige valor, mas sem valor;
-- usa `login` sem login configurado no escopo;
-- não tem nenhuma verificação (`verificar_*` ou `abrir_nova_aba`, que já confere a aba nova).
-
 ---
 
-## Elementos detectados
+## 10. Mapeamento de elementos
 
-O scraper executa JavaScript na página renderizada (`page.evaluate()`) e captura apenas elementos **visíveis**. Cópias escondidas, como o menu mobile, são descartadas antes da deduplicação.
+O scraper executa JavaScript na página renderizada e captura só elementos **visíveis**, mais o conteúdo escondido que ele mesmo revela.
 
-### Por tag e comportamento
+### O que é capturado
 
-| Critério | Tipo resultante |
-|----------|-----------------|
+| Critério | Tipo |
+|----------|------|
 | `<a>`, `role="link"` | link |
 | `<button>`, `role="button"` | button |
-| `<input>`, `<select>`, `<textarea>` | input / select / textarea |
-| `role="tab"` / `"checkbox"` / `"radio"` / `"switch"` | tab / checkbox / radio / switch |
-| `role="menuitem"` ou dentro de menu | menu_item |
-| Dentro de `<nav>` / `<header>` | nav_item |
-| `onclick`, `ng-click`, `@click`, `tabindex>=0`, `cursor:pointer` + texto | interactive |
+| `<input>`, `<select>`, `<textarea>` | input / select / textarea (com todas as opções do `<select>`, até 200) |
+| `role="tab"`, `"checkbox"`, `"radio"`, `"switch"`, `"menuitem"` | tab / checkbox / radio / switch / menu_item |
+| Abas, `role="combobox"`, select2, multiselect | Gatilho clicável, mesmo sem texto |
+| `onclick`, `ng-click`, `@click`, `tabindex>=0`, `cursor:pointer` com texto | interactive |
 
-`<label>` ligado a um campo não vira elemento próprio: o texto dele vai no campo `label`.
+- **Rótulos:** `<label>` não vira elemento; o texto dele vai para o campo, mesmo quando o site não liga o rótulo ao campo (procura ao lado e no `.form-group`).
+- **Sem duplicados:** cada elemento é identificado pelo seletor único; contêiner que só embrulha um link com o mesmo texto e listas que só agrupam opções são ignorados.
+- **Navbar e rodapé** repetidos em várias páginas entram uma vez só.
 
-### O que a IA recebe de cada elemento
+### Seletor único
 
-```json
-{ "uid": "E2", "tipo": "password", "label": "Senha", "name": "pass",
-  "form": "P1F1", "submit": true, "area": "menu", "nova_aba": true, "opcoes": ["SP", "RJ"] }
-```
-
-Campos vazios são omitidos para economizar tokens. O `elements.json` guarda o registro completo (xpath, css, id, data-testid, visibilidade etc.).
-
-### Prioridade
-
-| Prioridade | Elementos |
-|-----------|-----------|
-| high | campos e botões, tudo que está dentro de formulário |
-| medium | navegação, menus e links de conteúdo |
-| low | rodapé e demais elementos clicáveis |
-
-Itens de navbar e rodapé que se repetem em várias páginas são enviados uma vez só.
-
----
-
-## Estratégia de locators
-
-O scraper testa candidatos **dentro do navegador** e fica com o primeiro seletor que encontra **exatamente 1 elemento** na página:
+O scraper testa candidatos **no navegador** e fica com o primeiro que encontra **exatamente 1 elemento**:
 
 ```
 1. id                     → #login-button
@@ -406,207 +420,181 @@ O scraper testa candidatos **dentro do navegador** e fica com o primeiro seletor
 3. name + value (rádio)   → input[name="radiooptions"][value="Male"]
 4. name                   → input[name="email"]
 5. placeholder            → input[placeholder="First Name"]
-6. ng-model / formcontrolname / v-model → input[ng-model="Phone"]
+6. ng-model / formcontrolname / v-model
 7. aria-label / title / alt
 8. type (se único)        → input[type="email"]
 9. href (links)           → a[href="WebTable.html"]
 10. classes               → button.btn.btn-primary
-11. caminho na árvore     → form > div:nth-of-type(3) > input   (último recurso)
+11. texto                 → role=link[name="Home"], xpath=(//li[normalize-space()="India"])[1]
+12. caminho na árvore     → form > div:nth-of-type(3) > input   (último recurso)
 ```
 
-No `.robot` vira `id=...`, `css=...` ou, para links e botões sem atributo único, `role=link[name="..."]`.
+### Conteúdo escondido, iframes e anúncios
 
-O rótulo de cada campo é descoberto mesmo quando o site não liga o `<label>` ao `<input>` (comum em Angular/Bootstrap): o scraper procura o rótulo ao lado (checkbox/rádio) e no grupo do formulário (`.form-group`). Rótulos não viram elementos próprios, para a IA não tentar digitar neles.
-
-### Conteúdo escondido e iframes
-
-| Situação | Como o scraper mapeia | No `.robot` |
-|----------|----------------------|-------------|
-| Submenu que abre passando o mouse (*SwitchTo → Windows*) | item com `abre_com` = menu, modo `hover` | `Hover` no menu antes do clique |
-| Abas (`role=tab`, `data-toggle=tab`) | clica em cada aba e captura o que aparece; `abre_com` = aba, modo `clique` | clica na aba antes |
-| Combos customizados (select2, `role=combobox`) e listas de seleção múltipla | clica no campo e captura as opções que aparecem | clica no campo antes de clicar na opção |
-| `<select>` comum | todas as opções (até 200) vão para a IA | `Select Options By ... label` |
-| Iframes visíveis (até 5, inclusive iframe dentro de iframe) | elementos com `frame` = seletor do iframe | `css=#frame >>> seletor` |
-| Alertas do navegador (alert/confirm/prompt) | não são elementos da página | ações `aceitar_alerta` / `cancelar_alerta` |
-
-Links sem `href` e itens de lista sem atributo único usam o **texto** como seletor (`xpath=(//li[normalize-space()="India"])[1]`), que resiste a mudança de ordem.
-
-**Submenus escondidos** (ex: *SwitchTo → Windows*, que só aparece passando o mouse) também são mapeados, com o campo `abre_com` apontando para o item que abre o menu. A IA só precisa mandar `clicar` no item: o `.robot` faz `Hover` no menu automaticamente antes do clique.
+| Situação | Como é mapeado |
+|----------|----------------|
+| Submenu que abre no hover (*SwitchTo → Windows*) | Item com `abre_com` = menu, modo hover |
+| Abas (`role=tab`, `data-toggle=tab`) | O scraper clica em cada aba e captura o que aparece (modo clique) |
+| Combos customizados e multiselect | Clica no campo e captura as opções |
+| Iframes visíveis (até 5, inclusive aninhados) | Lidos no estado inicial da página; iframes que só aparecem numa aba ficam ligados a ela |
+| Alertas do navegador | Não são elementos: ações `aceitar_alerta` / `cancelar_alerta` |
+| Anúncios (Google Ads, DoubleClick, Taboola...) | Bloqueados no mapeamento e na execução (`BLOQUEAR_ANUNCIOS`) |
 
 ---
 
-## Relatórios gerados
+## 11. Configurações (`.env`)
 
-Cada execução cria uma pasta em `webtestai/reports/` com o nome `dominio_AAAAMMDD_HHMMSS`:
-
-```
-reports/www_saucedemo_com_20261128_131500/
-├── escopo.yaml        ← o que foi pedido (usado para trocar de framework)
-├── elements.json      ← elementos mapeados de todas as páginas (com uid)
-├── plano.json         ← o que a IA decidiu testar + fluxos não cobertos
-├── scenarios.robot    ← testes Robot Framework        ┐
-├── test_cenarios.py   ← testes Playwright (+ conftest) ├ conforme o(s) framework(s) gerado(s)
-├── cenarios.cy.js     ← testes Cypress                ┘
-├── relatorio.html     ← RELATÓRIO DO WEB TESTAÍ (todos os frameworks)
-├── execucao.log       ← tudo o que apareceu no terminal durante a execução
-├── report.html        ← relatório nativo do Robot (só Robot)
-└── log.html           ← log passo a passo do Robot (só Robot)
-```
-
-### relatorio.html
-
-O mesmo formato para Robot, Playwright e Cypress, num único arquivo que abre em qualquer navegador e pode ser enviado por e-mail:
-
-- placar: cenários, passaram, falharam e % de sucesso;
-- cada cenário com status, tempo, fluxo do escopo e passos em português ("preencher \"Usuário\" → oscar");
-- falhas primeiro e já abertas, com a mensagem de erro e o **print da tela embutido**;
-- fluxos que o plano não cobriu.
-
-Na interface, os botões **Relatório** e **Log da execução** aparecem no resultado de qualquer framework; no Robot aparecem também **Relatório Robot** e **Log Robot**.
-
----
-
-## Configurações (config/.env)
+Arquivo `webtestai/config/.env` (modelo em `.env.example`):
 
 | Variável | Padrão | Descrição |
 |----------|--------|-----------|
-| `GEMINI_API_KEY` | — | API key do Gemini. Sem ela, usa o plano padrão (smoke) |
+| `GEMINI_API_KEY` | — | Chave do Gemini. Sem ela, plano padrão (smoke) |
 | `AI_MODEL` | `gemini-3.5-flash` | Modelo do Gemini. Se o Google desligar o modelo (erro 404), troque aqui |
-| `AI_TEMPERATURE` | `0.2` | Criatividade da IA. Baixa = previsível. Não suba acima de 0.5 |
+| `AI_TEMPERATURE` | `0.2` | Baixa = previsível. Não suba acima de 0.5 |
 | `DEFAULT_BROWSER` | `chromium` | `chromium`, `firefox` ou `webkit` |
-| `BROWSER_CHANNEL` | — | Canal do browser (ex: `chrome`, `msedge`) |
+| `BROWSER_CHANNEL` | — | Canal do navegador (ex: `chrome`, `msedge`) |
 | `HEADLESS` | `true` | `true` = sem janela |
 | `PAGE_TIMEOUT` | `30` | Segundos para carregar cada página no mapeamento |
+| `SCRAPE_IDLE_WAIT` | `3` | Segundos esperando a página "acalmar". Aumente se vierem poucos elementos |
 | `MAX_ELEMENTS_PER_TYPE` | `40` | Máximo de elementos por tipo, por página |
-| `SCRAPE_IDLE_WAIT` | `3` | Segundos esperando a página "acalmar" no mapeamento. Aumente se vierem poucos elementos |
-| `BLOQUEAR_ANUNCIOS` | `true` | Bloqueia domínios de anúncio (Google Ads, DoubleClick, Taboola...) no mapeamento e na execução (Chromium) |
+| `BLOQUEAR_ANUNCIOS` | `true` | Bloqueia domínios de anúncio |
 
 O limite de tokens (`AI_MAX_TOKENS`) fica em `config/settings.py`.
 
-> **Privacidade:** no plano gratuito da API, o Google pode usar os dados enviados para melhorar os produtos dele. A IA recebe textos, labels e URLs das telas. Para sistemas internos ou de clientes, use o plano pago do Gemini ou o modo `--no-ai`.
+> **Privacidade:** no plano gratuito da API, o Google pode usar os dados enviados para melhorar os produtos dele. A IA recebe textos, rótulos e URLs das telas. Para sistemas internos ou de clientes, use o plano pago do Gemini ou desligue a IA.
 
 ---
 
-## Estrutura do repositório
+## 12. Estrutura do repositório
 
 ```
-webtestai/                       ← raiz do repositório
-├── README.md                    ← esta documentação
-├── app.py                       ← interface web (streamlit run app.py)
-├── .streamlit/config.toml       ← tema e opções da interface
-├── main.py                      ← atalho para webtestai/main.py
-├── run_interactive.py           ← menu interativo no terminal
+webtestai/                         ← raiz do repositório
+├── README.md                      ← esta documentação
+├── app.py                         ← interface web (streamlit run app.py)
+├── main.py                        ← atalho para webtestai/main.py
+├── run_interactive.py             ← menu no terminal
+├── .streamlit/config.toml         ← opções da interface
+├── docs/img/                      ← prints usados no README
 │
-└── webtestai/                   ← código da ferramenta
-    ├── main.py                  ← ponto de entrada CLI (orquestra as etapas)
-    ├── escopo.yaml              ← escopo de exemplo (a diretriz da IA)
+└── webtestai/                     ← código da ferramenta
+    ├── README.md                  ← guia rápido para quem mexe no código
+    ├── main.py                    ← CLI: orquestra as etapas
+    ├── escopo.yaml                ← escopo de exemplo
     ├── requirements.txt
-    │
     ├── config/
-    │   ├── settings.py          ← carrega o .env
-    │   ├── .env.example         ← modelo de configuração
-    │   └── .env                 ← sua configuração (não commitar)
-    │
+    │   ├── settings.py            ← lê o .env
+    │   └── .env.example
     ├── core/
-    │   ├── models.py            ← WebElement (best_locator, for_ai) e PageScrapeResult
-    │   ├── scope.py             ← leitura do escopo.yaml + massa de dados padrão
-    │   └── logger.py            ← saída colorida (Rich)
-    │
+    │   ├── models.py              ← WebElement (best_locator, for_ai) e PageScrapeResult
+    │   ├── scope.py               ← leitura do escopo + massa de dados padrão
+    │   └── logger.py              ← saída colorida e tempo de cada etapa
     ├── modules/
-    │   ├── scraper.py           ← login automático + mapeamento multi-página
-    │   ├── ai_generator.py      ← plano (IA) → validação → .robot (código)
-    │   ├── exporters.py         ← mesmo plano → Playwright (pytest) e Cypress
-    │   ├── executor.py          ← dry-run + execução Robot Framework
-    │   └── reporter.py          ← JSON de elementos, resumo e relatório
-    │
-    ├── cypress_runner/          ← pasta para rodar Cypress (npm install uma vez)
-    └── reports/                 ← saídas (ignorado pelo git)
+    │   ├── scraper.py             ← login, mapeamento, abas/combos, iframes, anúncios
+    │   ├── ai_generator.py        ← plano (IA), validador, ajustes, gerador Robot
+    │   ├── exporters.py           ← geradores Playwright e Cypress, troca de framework
+    │   ├── executor.py            ← validação, execução e leitura de resultados
+    │   ├── report_html.py         ← relatorio.html
+    │   └── reporter.py            ← elements.json e resumo no terminal
+    ├── cypress_runner/            ← pasta para rodar Cypress (npm install uma vez)
+    └── reports/                   ← saídas (ignorado pelo git)
 ```
 
 ---
 
-## Modo sem IA
+## 13. Solução de problemas
 
-```bash
-python main.py --escopo webtestai/escopo.yaml --no-ai
-```
+### Plano e IA
 
-Também é usado automaticamente quando não há `GEMINI_API_KEY`. Gera um plano padrão com:
-- verificação do título e dos principais campos e botões visíveis da página inicial;
-- até 3 cenários de navegação pelo menu principal.
+| Sintoma | Causa e solução |
+|---------|-----------------|
+| **"Não coberto: ... não foi mapeada"** | A IA não achou os elementos do fluxo. Acrescente a URL da tela em *Outras páginas* ou confira se o login funcionou |
+| **"Cenário descartado: elemento 'E99' não foi mapeado"** | A IA citou um elemento inexistente e o validador barrou. Se for frequente, deixe os fluxos mais específicos |
+| **Poucos cenários** | Prefira `gemini-3.5-flash` a `-lite`; escreva um fluxo por linha |
+| **Erro 404 ao chamar o Gemini** | Modelo desligado pelo Google. Troque `AI_MODEL` no `.env` ([lista de modelos](https://ai.google.dev/gemini-api/docs/models)) |
+| **Erro 429** | Limite do plano gratuito. A ferramenta tenta de novo sozinha; se persistir, espere alguns minutos |
+| **Erro 400/403** | Confira a `GEMINI_API_KEY` |
 
-O resultado passa pelo mesmo validador, gerador e dry-run do modo com IA.
+### Mapeamento
 
----
+| Sintoma | Causa e solução |
+|---------|-----------------|
+| **"Login automático falhou"** | Informe `usuario_campo`, `senha_campo` e `botao_entrar` no escopo |
+| **Poucos elementos capturados** | Rode `--only-scrape` e veja o `elements.json`. Aumente `PAGE_TIMEOUT` / `SCRAPE_IDLE_WAIT`. Use *Mostrar navegador* para ver se há captcha |
+| **Mapeamento lento** | Normal em sites pesados (ex: Amazon). O log mostra `⏱ etapa levou X s`; a espera por página é limitada por `SCRAPE_IDLE_WAIT` |
+| **URL termina com `#google_vignette`** | Anúncio de tela cheia. Confira `BLOQUEAR_ANUNCIOS=true` (na execução Robot, o bloqueio usa recurso do Chromium) |
 
-## Solução de problemas
+### Execução
 
-### "Não coberto: ... não foi mapeada"
-A IA não achou os elementos necessários. Adicione a URL da tela em `paginas_extras` ou confira se o login funcionou.
+| Sintoma | Causa e solução |
+|---------|-----------------|
+| **Teste falha em `verificar_texto`** | A mensagem real é diferente da que a IA supôs. Escreva o texto exato no fluxo |
+| **`Element is not an <input>` / `Not a checkbox`** | Não deve ocorrer com o seletor único; se ocorrer, veja o `css_selector` do elemento no `elements.json` |
+| **"Strict mode violation"** | Raro. Edite o seletor no arquivo gerado |
+| **"A execução terminou sem gerar resultado"** | O framework parou antes de rodar. A tela mostra o final do log; a causa está lá |
+| **`No keyword with name 'Fazer Login'`** | Teste mapeado numa versão antiga. Gere o plano de novo |
+| **`Executable doesn't exist ... chrome-headless-shell`** | Rode `rfbrowser init` (Robot) ou `playwright install chromium` |
+| **Cypress: botão Rodar não aparece** | Instale o Cypress (seção 3, passo 5) e reinicie a interface |
+| **Cypress: `WinError 193`** | Corrigido (a ferramenta chama o Node direto). Faça `git pull` |
 
-### "Login automático falhou"
-A detecção não encontrou os campos. Informe no escopo:
-```yaml
-login:
-  usuario: meu.usuario
-  senha: minhaSenha
-  usuario_campo: "#username"
-  senha_campo: "#password"
-  botao_entrar: "button[type=submit]"
-```
+### Windows
 
-### "Cenário descartado: elemento 'E99' não foi mapeado"
-A IA citou um elemento que não existe. Isso é esperado: o validador barrou o cenário. Se acontecer com frequência, deixe os fluxos do escopo mais específicos.
-
-### "Dry-run encontrou erros no .robot gerado"
-O `.robot` tem erro de sintaxe ou keyword. O erro aparece no terminal e o arquivo fica na pasta do relatório. Abra uma issue com o `plano.json`.
-
-### URL termina com `#google_vignette`
-Um anúncio de tela cheia do Google cobriu a página. Confira se `BLOQUEAR_ANUNCIOS=true` e se o navegador é `chromium` (o bloqueio na execução usa um recurso do Chromium).
-
-### `Element is not an <input>` ou `Not a checkbox`
-O teste tentou digitar ou marcar algo que não é campo. Desde a versão com seletor único isso não deve ocorrer; se ocorrer, rode `--only-scrape`, abra o `elements.json` e veja o `css_selector` do elemento.
-
-### Teste falha em `verificar_texto`
-A mensagem real é diferente da que a IA supôs. Escreva o texto exato no fluxo do escopo ou edite o `plano.json`.
-
-### Testes falhando com "strict mode violation"
-Raro, porque os locators já usam `>> nth=0`. Se acontecer, edite a variável `${E..}` no `scenarios.robot`.
-
-### Poucos elementos capturados
-Rode `--only-scrape` e abra o `elements.json`. Se o site demora para carregar, aumente `PAGE_TIMEOUT`. Use `--headed` para ver se há captcha ou bloqueio anti-bot.
-
-### `UnicodeEncodeError` no Windows
-```bash
-set PYTHONIOENCODING=utf-8
-```
-
-### Erro 404 ao chamar o Gemini
-O modelo foi desligado pelo Google. Troque `AI_MODEL` no `config/.env` por um modelo atual (lista em [ai.google.dev/gemini-api/docs/models](https://ai.google.dev/gemini-api/docs/models)).
-
-### Erro 429 ao chamar o Gemini
-Limite do plano gratuito atingido. A ferramenta tenta de novo sozinha algumas vezes. Se continuar, espere alguns minutos ou veja seus limites no Google AI Studio.
-
-### `Executable doesn't exist ... chrome-headless-shell`
-O browser do Robot Framework não foi instalado. Rode `rfbrowser init`.
+| Sintoma | Solução |
+|---------|---------|
+| **`UnicodeEncodeError`** | `set PYTHONIOENCODING=utf-8` |
+| **Git Bash: `cd C:\...` não funciona** | Use barras normais: `cd webtestai/cypress_runner` |
+| **`git log` abre uma tela e não sai** | Aperte `q`. Para ver só o último commit: `git log --oneline -1` |
 
 ---
 
-## Tecnologias
+## 14. Sites validados
+
+| Site | O que foi testado | Resultado |
+|------|-------------------|-----------|
+| [demo.automationtesting.in](https://demo.automationtesting.in/) (cadastro) | Formulário sem rótulos ligados, rádio, checkbox, Refresh, submenu escondido, anúncio de tela cheia | 8 de 8 |
+| [saucedemo.com](https://www.saucedemo.com/) | Login válido, inválido e bloqueado, carrinho, checkout | 8 de 8 em Robot, Playwright e Cypress |
+| demo.automationtesting.in (componentes) | `<select>` longo, select2, multiselect sem texto, alertas, prompt, nova aba, iframe, tabela | 8 de 8 |
+
+---
+
+## 15. Limitações conhecidas
+
+- **Mobile:** ainda não há suporte a emulador ou dispositivo físico (só web).
+- **Cypress:** não controla várias abas (o teste de "nova aba" abre na mesma aba e volta); `pressionar` só aceita Enter, Escape, Backspace e setas.
+- **Iframes de outra origem:** no Cypress dependem de `chromeWebSecurity: false` (já configurado em `cypress_runner`).
+- **Variação da IA:** mesmo com temperatura baixa, dois planos do mesmo escopo podem ser um pouco diferentes. Revise o plano antes de rodar.
+- **Captcha e anti-robô:** sites como a Amazon podem bloquear a automação.
+
+---
+
+## 16. Histórico de evolução
+
+| Etapa | O que mudou |
+|-------|-------------|
+| Escopo + plano em 2 etapas | Fim dos testes aleatórios: a IA planeja dentro do escopo, o código gera os testes e o validador barra elementos inventados |
+| Interface web | Formulário → plano → execução → resultado, em Streamlit |
+| Velocidade | Espera por página limitada, validação rápida, tempo de cada etapa no log |
+| Seletor único e rótulos | Fim do "digitar no rótulo"; campos sem id não somem; anúncios bloqueados |
+| Submenus | Itens escondidos no hover mapeados e abertos automaticamente |
+| Login | `${LOGIN}`/`${SENHA}` usam as credenciais do escopo; aspas removidas |
+| Componentes difíceis | Abas, select2, multiselect, iframes (inclusive aninhados), alertas e navegação automática |
+| Três frameworks | Playwright (pytest) e Cypress gerados do mesmo plano; troca sem chamar a IA |
+| Novo visual | Ícone de robô, tema claro/escuro, botões Novo, Salvar e Apagar |
+| Relatórios | `relatorio.html` e `execucao.log` iguais para os três frameworks |
+
+---
+
+## 17. Tecnologias
 
 | Tecnologia | Versão | Uso |
-|-----------|--------|-----|
+|------------|--------|-----|
 | Python | 3.10+ | Linguagem principal |
-| Playwright | 1.44+ | Login, renderização e mapeamento de elementos |
-| BeautifulSoup4 | 4.12+ | Fallback de parsing HTML |
-| PyYAML | 6.0+ | Leitura do escopo |
-| Robot Framework | 7.0+ | Execução dos testes |
-| Browser Library | 18.0+ | Keywords Playwright no Robot Framework |
-| Google Gemini Flash (3.5 por padrão) | — | Planejamento dos cenários (REST API, JSON com schema) |
-| Rich | 13.7+ | Saída colorida no terminal |
+| Playwright | 1.44+ | Login, mapeamento e testes Playwright |
+| Robot Framework + Browser Library | 7.0+ / 18.0+ | Testes Robot |
+| pytest | 8.0+ | Execução dos testes Playwright |
+| Cypress | 13+ (opcional) | Execução dos testes Cypress |
+| Google Gemini (3.5 Flash por padrão) | — | Planejamento dos cenários (JSON com schema) |
 | Streamlit | 1.40+ | Interface web |
-| pytest | 8.0+ | Execução dos testes Playwright gerados |
-| Cypress | 13+ (opcional) | Execução dos testes Cypress gerados |
+| PyYAML, BeautifulSoup4, Rich | — | Escopo, fallback de HTML, saída no terminal |
 
 ---
 
