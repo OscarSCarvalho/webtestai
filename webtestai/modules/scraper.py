@@ -216,6 +216,17 @@ _JS_EXTRACT = r"""
         return false;
     }
 
+    // Item de submenu escondido (abre passando o mouse): devolve o elemento que abre o menu
+    function submenuTrigger(el) {
+        const menu = el.closest('.dropdown-menu, [role="menu"], .submenu, .sub-menu, nav ul ul, .navbar ul ul, .menu ul');
+        if (!menu || !menu.parentElement) return null;
+        const host = menu.parentElement;
+        const trig = Array.from(host.children).find(c => c !== menu && !c.contains(menu) && isVisible(c));
+        if (trig) return trig.matches('a, button, [role="button"], [role="menuitem"]') ? trig
+                         : (trig.querySelector('a, button') || trig);
+        return isVisible(host) ? host : null;
+    }
+
     const results   = [];
     const seenKeys  = new Set();
     const allEls    = document.querySelectorAll('*');
@@ -223,8 +234,16 @@ _JS_EXTRACT = r"""
     allEls.forEach(el => {
         if (!isInteractive(el)) return;
         // Invisível (menu mobile escondido, modal fechado...) sai ANTES da deduplicação,
-        // senão a cópia escondida pode "roubar" o lugar da visível
-        if (!isVisible(el)) return;
+        // senão a cópia escondida pode "roubar" o lugar da visível.
+        // EXCEÇÃO: item de submenu que abre passando o mouse (ex: SwitchTo > Windows).
+        let trigger = null;
+        if (!isVisible(el)) {
+            const t = el.tagName.toLowerCase();
+            if (!(t === 'a' || t === 'button' || (el.getAttribute('role') || '').startsWith('menuitem'))) return;
+            if (!(el.textContent || '').trim()) return;
+            trigger = submenuTrigger(el);
+            if (!trigger) return;
+        }
 
         const tag      = el.tagName.toLowerCase();
         const id       = el.id || null;
@@ -264,6 +283,7 @@ _JS_EXTRACT = r"""
             target:        el.getAttribute('target') || null,
             opens_new_tab: el.getAttribute('target') === '_blank',
             is_visible:    visible,
+            abre_com_css:  trigger ? getCssSelector(trigger).css : null,
             is_enabled:    !el.disabled,
             in_nav:        context.inNav,
             in_header:     context.inHeader,
@@ -441,8 +461,14 @@ def scrape(
         type_counts: dict[str, int] = {}
         for raw in raw_list:
             # Elemento invisível (menu mobile escondido, modal fechado...) só confunde a IA
-            if not raw.get("is_visible", True):
+            if not raw.get("is_visible", True) and not raw.get("abre_com_css"):
                 hidden += 1
+                continue
+            # submenu escondido que repete um item visível (menu mobile, por ex.) não interessa
+            if raw.get("abre_com_css") and any(
+                r.get("is_visible", True) and r.get("text") == raw.get("text") and r.get("href") == raw.get("href")
+                for r in raw_list
+            ):
                 continue
 
             el_type = raw.get("element_type", "interactive")
@@ -474,7 +500,8 @@ def scrape(
                 priority      = raw.get("priority", Priority.MEDIUM),
                 role          = raw.get("role"),
                 data_testid   = raw.get("data_testid"),
-                is_visible    = True,
+                is_visible    = not raw.get("abre_com_css"),
+                abre_com      = raw.get("abre_com_css"),   # trocado pelo uid do gatilho logo abaixo
                 is_enabled    = raw.get("is_enabled", True),
                 opens_new_tab = raw.get("opens_new_tab", False),
                 has_js_event  = raw.get("has_onclick", False),
@@ -497,6 +524,14 @@ def scrape(
     elements.sort(key=lambda e: PRIORITY_ORDER.get(e.priority, 3))
     for i, e in enumerate(elements, start=1):
         e.uid = f"E{i}"
+    # liga cada item de submenu ao uid do elemento que abre o menu (mesma página)
+    for e in elements:
+        if e.abre_com:
+            trig = next((t for t in elements if t.page == e.page and t.css_selector == e.abre_com), None)
+            e.abre_com = trig.uid if trig else None
+            if not trig:
+                e.is_visible = False
+    elements = [e for e in elements if e.is_visible or e.abre_com]
 
     first_url, first_title, _ = pages_raw[0]
     result = PageScrapeResult(

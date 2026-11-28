@@ -84,6 +84,8 @@ REGRAS:
    ("Preencha este campo", "Inclua um @") NÃO é texto da página. A não ser que o escopo dê a
    mensagem exata, verifique que a página NÃO avançou: verificar_url com o caminho da página
    atual (ex: "Register") e/ou verificar_visivel do botão de envio.
+12. Elementos com "abre_com" ficam num SUBMENU ESCONDIDO que abre passando o mouse no uid
+   indicado. Basta usar "clicar" neles: o programa passa o mouse no menu automaticamente.
 11. Para conferir o estado de campos use verificar_valor (valor vazio = campo limpo, ex:
    depois de um botão "Limpar/Refresh") e verificar_marcado / verificar_desmarcado para
    checkbox e radio.
@@ -344,8 +346,10 @@ def build_robot(plan: dict, result: PageScrapeResult, scope: dict, output_path: 
     used = []
     for c in plan["cenarios"]:
         for p in c["passos"]:
-            if p.get("elemento") and p["elemento"] not in used:
-                used.append(p["elemento"])
+            el = result.by_uid(p["elemento"]) if p.get("elemento") else None
+            for uid in ([el.abre_com] if el and el.abre_com else []) + ([p["elemento"]] if el else []):
+                if uid not in used:
+                    used.append(uid)
 
     L = ["*** Settings ***",
          "Documentation    Gerado pelo WebTestAI a partir de plano.json",
@@ -384,6 +388,10 @@ def build_robot(plan: dict, result: PageScrapeResult, scope: dict, output_path: 
         if c.get("tags"):
             L.append(f"{SEP}[Tags]{SEP}" + SEP.join(c["tags"]))
         for p in c["passos"]:
+            el = result.by_uid(p["elemento"]) if p.get("elemento") else None
+            if el and el.abre_com and p["acao"] in ("clicar", "abrir_nova_aba", "verificar_visivel"):
+                # item de submenu escondido: abre o menu antes
+                L.append(f"{SEP}Hover{SEP}${{{el.abre_com}}}")
             for line in _step_to_robot(p, result):
                 L.append(SEP + line)
         L.append("")

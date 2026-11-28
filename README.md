@@ -381,6 +381,8 @@ No `.robot` vira `id=...`, `css=...` ou, para links e botões sem atributo únic
 
 O rótulo de cada campo é descoberto mesmo quando o site não liga o `<label>` ao `<input>` (comum em Angular/Bootstrap): o scraper procura o rótulo ao lado (checkbox/rádio) e no grupo do formulário (`.form-group`). Rótulos não viram elementos próprios, para a IA não tentar digitar neles.
 
+**Submenus escondidos** (ex: *SwitchTo → Windows*, que só aparece passando o mouse) também são mapeados, com o campo `abre_com` apontando para o item que abre o menu. A IA só precisa mandar `clicar` no item: o `.robot` faz `Hover` no menu automaticamente antes do clique.
+
 ---
 
 ## Relatórios gerados

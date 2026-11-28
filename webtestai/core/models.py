@@ -64,6 +64,7 @@ class WebElement:
     in_dialog:     bool = False
     page:          str = ""                # URL da página onde o elemento foi capturado
     is_submit:     bool = False            # botão de envio do formulário
+    abre_com:      Optional[str] = None    # uid do elemento que abre o submenu (passar o mouse)
     css_kind:      str = "attr"            # "attr" = seletor único por atributo | "path" = caminho na árvore
 
     def to_dict(self) -> dict:
@@ -107,6 +108,7 @@ class WebElement:
             "form": self.form_id,
             "submit": self.is_submit or None,
             "nova_aba": self.opens_new_tab or None,
+            "abre_com": self.abre_com,
             "area": ("menu" if self.in_nav or self.in_menu else
                      "modal" if self.in_dialog else
                      "rodape" if self.in_footer else
