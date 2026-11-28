@@ -34,7 +34,8 @@ python main.py https://seusite.com                # sem escopo = só smoke test
 | Mudar o que é testado | `escopo.yaml` (um por sistema) |
 | Mudar a massa de dados padrão | `core/scope.py` → `DEFAULT_MASSA` |
 | Mudar as regras que a IA segue | `modules/ai_generator.py` → `SYSTEM_PROMPT` |
-| Criar uma ação nova no plano | `modules/ai_generator.py` → `ACOES` + `_step_to_robot()` |
+| Criar uma ação nova no plano | `modules/ai_generator.py` → `ACOES` + `_step_to_robot()`, e em `modules/exporters.py` → `_py_step()` / `_cy_step()` |
+| Mudar o código Playwright/Cypress gerado | `modules/exporters.py` |
 | Mudar a ordem de preferência dos locators | `core/models.py` → `WebElement.best_locator()` |
 | Mudar o que é enviado à IA de cada elemento | `core/models.py` → `WebElement.for_ai()` |
 | Mudar a detecção de elementos ou o login automático | `modules/scraper.py` → `_JS_EXTRACT` / `_do_login()` |
@@ -48,7 +49,8 @@ python main.py https://seusite.com                # sem escopo = só smoke test
 |--------|--------------------|
 | `modules/scraper.py` | `scrape(url, extra_pages, login)` → `PageScrapeResult` com elementos visíveis, `uid`, `label`, `form_id`, `is_submit` |
 | `modules/ai_generator.py` | `generate_plan()` (IA, temperatura 0.2, JSON com schema) → `validate_plan()` → `build_robot()` |
-| `modules/executor.py` | `dry_run()` e `execute()` |
+| `modules/exporters.py` | `build_playwright()`, `build_cypress()`, `build_tests(framework, ...)` |
+| `modules/executor.py` | `validate()`, `build_run()`, `read_results()` para os 3 frameworks |
 | `modules/reporter.py` | `save_elements_json()`, `print_summary()`, `open_report()` |
 | `core/scope.py` | `load_scope(path, url)` |
 | `core/models.py` | `WebElement`, `PageScrapeResult` |

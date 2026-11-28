@@ -342,6 +342,8 @@ def _step_to_robot(p: dict, result: PageScrapeResult) -> list:
         return [f"Handle Future Dialogs{SEP}action=accept{extra}"]
     if a == "cancelar_alerta":  return [f"Handle Future Dialogs{SEP}action=dismiss"]
     if a == "clicar":           return [f"Aguardar E Clicar{SEP}{loc}"]
+    if a == "_abrir_gatilho":   return [f"Aguardar E Clicar{SEP}{loc}"]      # abre aba/lista
+    if a == "_hover":           return [f"Hover{SEP}{loc}"]                   # abre submenu
     if a == "_clicar_texto":    # combo customizado sem opção mapeada: abre e clica pelo texto
         return [f"Aguardar E Clicar{SEP}{loc}",
                 f'Aguardar E Clicar{SEP}text="{p.get("valor", "")}" >> visible=true >> nth=0']
@@ -419,18 +421,46 @@ def _prepare_steps(passos: list, result: PageScrapeResult) -> list:
             current = None
     return out
 
-def build_robot(plan: dict, result: PageScrapeResult, scope: dict, output_path: Path) -> str:
-    """ETAPA 2 — converte o plano validado em .robot."""
-    logger.step(4, "Gerando .robot a partir do plano (etapa 2: código, sem IA)")
-    plan = {**plan, "cenarios": [{**c, "passos": _prepare_steps(c["passos"], result)} for c in plan["cenarios"]]}
+def final_steps(passos: list, result: PageScrapeResult) -> list:
+    """
+    Passos prontos para QUALQUER framework (Robot, Playwright, Cypress):
+    _prepare_steps + abertura automática de aba/lista/submenu antes de usar o item
+    (pseudo-ações "_abrir_gatilho" = clicar no gatilho e "_hover" = passar o mouse).
+    """
+    out, prev, aberto = [], None, None   # aberto = gatilho que já está aberto
+    for p in _prepare_steps(passos, result):
+        el = result.by_uid(p["elemento"]) if p.get("elemento") else None
+        if p["acao"] in ("abrir", "login"):
+            aberto = None
+        if el and el.abre_com and p["acao"] != "passar_mouse":
+            continua_aberto = aberto == el.abre_com and prev and prev.get("acao") not in ("clicar", "_clicar_texto")
+            ja_clicou = prev and prev.get("acao") == "clicar" and prev.get("elemento") == el.abre_com
+            if el.abre_modo == "clique" and not (continua_aberto or ja_clicou):
+                out.append({"acao": "_abrir_gatilho", "elemento": el.abre_com})
+            elif el.abre_modo != "clique":
+                out.append({"acao": "_hover", "elemento": el.abre_com})
+            aberto = el.abre_com
+        elif p["acao"] == "clicar" and el and any(o.abre_com == el.uid for o in result.elements):
+            aberto = el.uid
+        prev = p
+        out.append(p)
+    return out
 
+
+def used_uids(plan: dict) -> list:
     used = []
     for c in plan["cenarios"]:
         for p in c["passos"]:
-            el = result.by_uid(p["elemento"]) if p.get("elemento") else None
-            for uid in ([el.abre_com] if el and el.abre_com else []) + ([p["elemento"]] if el else []):
-                if uid not in used:
-                    used.append(uid)
+            if p.get("elemento") and p["elemento"] not in used:
+                used.append(p["elemento"])
+    return used
+
+
+def build_robot(plan: dict, result: PageScrapeResult, scope: dict, output_path: Path) -> str:
+    """ETAPA 2 — converte o plano validado em .robot."""
+    logger.step(4, "Gerando .robot a partir do plano (etapa 2: código, sem IA)")
+    plan = {**plan, "cenarios": [{**c, "passos": final_steps(c["passos"], result)} for c in plan["cenarios"]]}
+    used = used_uids(plan)
 
     L = ["*** Settings ***",
          "Documentation    Gerado pelo WebTestAI a partir de plano.json",
@@ -468,23 +498,7 @@ def build_robot(plan: dict, result: PageScrapeResult, scope: dict, output_path: 
         L.append(f"{SEP}[Documentation]{SEP}{_rf(c.get('fluxo', ''))}")
         if c.get("tags"):
             L.append(f"{SEP}[Tags]{SEP}" + SEP.join(c["tags"]))
-        prev, aberto = None, None   # aberto = gatilho (aba/lista/menu) que já está aberto
         for p in c["passos"]:
-            el = result.by_uid(p["elemento"]) if p.get("elemento") else None
-            if p["acao"] in ("abrir", "login"):
-                aberto = None
-            if el and el.abre_com and p["acao"] != "passar_mouse":   # abre aba/lista/submenu antes de usar
-                # já aberto e o passo anterior não foi um clique (que pode ter fechado a lista)?
-                continua_aberto = aberto == el.abre_com and prev and prev.get("acao") not in ("clicar", "_clicar_texto")
-                ja_clicou = prev and prev.get("acao") == "clicar" and prev.get("elemento") == el.abre_com
-                if el.abre_modo == "clique" and not (continua_aberto or ja_clicou):
-                    L.append(f"{SEP}Aguardar E Clicar{SEP}${{{el.abre_com}}}")   # abre aba/lista
-                elif el.abre_modo != "clique":
-                    L.append(f"{SEP}Hover{SEP}${{{el.abre_com}}}")               # abre submenu
-                aberto = el.abre_com
-            elif p["acao"] == "clicar" and el and any(o.abre_com == el.uid for o in result.elements):
-                aberto = el.uid                                                   # clicou no próprio gatilho
-            prev = p
             for line in _step_to_robot(p, result):
                 L.append(SEP + line)
         L.append("")

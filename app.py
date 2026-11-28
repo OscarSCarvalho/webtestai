@@ -3,17 +3,21 @@ Web Testaí — Interface web
 Rode na raiz do repositório:   streamlit run app.py
 
 Fluxo (inspirado em ferramentas como TestSprite):
-  1. Preencher o que testar  →  2. Revisar o plano da IA  →  3. Rodar  →  4. Ver o resultado
+  1. Escopo (o que testar)  →  2. Plano da IA  →  3. Execução  →  4. Resultado
+Frameworks: Robot Framework, Playwright (pytest) e Cypress — o mesmo plano gera os três.
 """
 
+import io
 import os
 import sys
+import json
+import shutil
+import zipfile
 import subprocess
 from datetime import datetime
 from pathlib import Path
 from urllib.parse import urlparse
 
-import json
 import yaml
 import streamlit as st
 
@@ -23,13 +27,120 @@ REPORTS = PKG / "reports"
 sys.path.insert(0, str(PKG))
 
 from dotenv import dotenv_values  # noqa: E402
+from modules.exporters import FRAMEWORKS  # noqa: E402
 
 ENV = dotenv_values(PKG / "config" / ".env")
+st.set_page_config(page_title="Web Testaí", page_icon="🤖", layout="wide")
 
-st.set_page_config(page_title="Web Testaí", page_icon="🧪", layout="wide")
+
+# ══════════════════════════════════════════════════════════════════════════════
+# Tema (claro/escuro) e identidade visual
+# ══════════════════════════════════════════════════════════════════════════════
+
+THEMES = {
+    "light": {"base": "light", "primaryColor": "#0F8B8D", "backgroundColor": "#F3F5F9",
+              "secondaryBackgroundColor": "#E6EBF3", "textColor": "#16213A"},
+    "dark":  {"base": "dark", "primaryColor": "#2BC4C6", "backgroundColor": "#0E1626",
+              "secondaryBackgroundColor": "#1A2742", "textColor": "#E8EDF7"},
+}
+PALETTE = {
+    "light": {"surface": "#FFFFFF", "border": "#DCE2EC", "muted": "#5B6683", "brand": "#0F8B8D",
+              "brand_soft": "#E2F3F3", "amber": "#F4A63A", "ink": "#16213A", "pass": "#1F9D55",
+              "fail": "#D64545"},
+    "dark":  {"surface": "#14203A", "border": "#26344F", "muted": "#93A0BD", "brand": "#2BC4C6",
+              "brand_soft": "#123A44", "amber": "#F7B955", "ink": "#E8EDF7", "pass": "#3CCB7F",
+              "fail": "#F07171"},
+}
+
+st.session_state.setdefault("theme", "light")
+MODE = st.session_state.theme
+for k, v in THEMES[MODE].items():
+    st._config.set_option(f"theme.{k}", v)
+if st.session_state.get("_theme_applied") != MODE:     # primeira pintura já com o tema certo
+    st.session_state["_theme_applied"] = MODE
+    st.rerun()
+
+C = PALETTE[MODE]
+st.markdown(f"""
+<style>
+@import url('https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&family=Space+Grotesk:wght@500;600;700&display=swap');
+:root {{
+  --surface:{C['surface']}; --border:{C['border']}; --muted:{C['muted']}; --brand:{C['brand']};
+  --brand-soft:{C['brand_soft']}; --amber:{C['amber']}; --ink:{C['ink']}; --pass:{C['pass']}; --fail:{C['fail']};
+}}
+html, body, .stMarkdown, input, textarea, button, label, p {{ font-family:'IBM Plex Sans', 'Segoe UI', system-ui, sans-serif; }}
+h1, h2, h3, .wt-title, .wt-step-title {{ font-family:'Space Grotesk', 'Segoe UI', system-ui, sans-serif !important; letter-spacing:-0.01em; }}
+code, pre, [data-testid="stCode"] * {{ font-family:'IBM Plex Mono', monospace !important; }}
+.block-container {{ padding-top:1.4rem; max-width:1180px; }}
+[data-testid="stHeader"] {{ background:transparent; }}
+
+/* Cabeçalho */
+.wt-header {{ display:flex; align-items:center; gap:14px; }}
+.wt-header .wt-title {{ font-size:2.1rem; font-weight:700; color:var(--ink); line-height:1; margin:0; }}
+.wt-sub {{ color:var(--muted); font-size:.95rem; margin-top:4px; }}
+
+/* Progresso dos 4 passos */
+.wt-steps {{ display:flex; margin:18px 0 6px; }}
+.wt-step {{ flex:1; display:flex; align-items:center; gap:10px; color:var(--muted); font-size:.9rem; }}
+.wt-step .dot {{ width:28px; height:28px; border-radius:50%; border:2px solid var(--border); display:grid;
+  place-items:center; font-weight:600; font-family:'Space Grotesk', 'Segoe UI', system-ui, sans-serif; background:var(--surface); flex:none; }}
+.wt-step .bar {{ flex:1; height:2px; background:var(--border); margin-right:10px; }}
+.wt-step.done .dot {{ background:var(--brand); border-color:var(--brand); color:#fff; }}
+.wt-step.done .bar {{ background:var(--brand); }}
+.wt-step.now .dot {{ border-color:var(--brand); color:var(--brand); }}
+.wt-step.now, .wt-step.done {{ color:var(--ink); font-weight:500; }}
+
+/* Seções */
+.wt-step-title {{ font-size:1.25rem; font-weight:600; color:var(--ink); margin:22px 0 8px;
+  display:flex; align-items:center; gap:10px; }}
+.wt-step-title .n {{ width:26px; height:26px; border-radius:7px; background:var(--brand-soft); color:var(--brand);
+  display:grid; place-items:center; font-size:.9rem; }}
+[data-testid="stForm"] {{ background:var(--surface); border:1px solid var(--border) !important; border-radius:12px;
+  padding:1.2rem 1.3rem; }}
+
+/* Resultado */
+.wt-score {{ display:flex; gap:12px; margin:6px 0 14px; }}
+.wt-score div {{ flex:1; border:1px solid var(--border); border-radius:12px; padding:14px 16px; background:var(--surface); }}
+.wt-score b {{ display:block; font-family:'Space Grotesk', 'Segoe UI', system-ui, sans-serif; font-size:2rem; line-height:1.1; color:var(--ink); }}
+.wt-score span {{ color:var(--muted); font-size:.85rem; }}
+.wt-score .ok b {{ color:var(--pass); }}
+.wt-score .ko b {{ color:var(--fail); }}
+.wt-bar {{ height:8px; border-radius:6px; background:var(--fail); overflow:hidden; margin:-4px 0 14px; }}
+.wt-bar i {{ display:block; height:100%; background:var(--pass); }}
+[data-testid="stSidebar"] {{ border-right:1px solid var(--border); }}
+[data-testid="stSidebar"] [data-testid="stButtonGroup"] > div {{ flex-wrap:nowrap; }}
+[data-testid="stSidebar"] [data-testid="stButtonGroup"] button {{ padding-left:.7rem; padding-right:.7rem; }}
+@media (prefers-reduced-motion: reduce) {{ * {{ transition:none !important; animation:none !important; }} }}
+</style>
+""", unsafe_allow_html=True)
+
+ROBOT_SVG = f"""
+<svg width="52" height="52" viewBox="0 0 64 64" role="img" aria-label="Robô do Web Testaí">
+  <line x1="32" y1="6" x2="32" y2="14" stroke="{C['ink']}" stroke-width="3" stroke-linecap="round"/>
+  <circle cx="32" cy="6" r="4" fill="{C['amber']}"/>
+  <rect x="6" y="26" width="6" height="14" rx="3" fill="{C['brand']}"/>
+  <rect x="52" y="26" width="6" height="14" rx="3" fill="{C['brand']}"/>
+  <rect x="11" y="14" width="42" height="38" rx="11" fill="{C['brand']}"/>
+  <rect x="17" y="21" width="30" height="17" rx="7" fill="{C['ink'] if MODE == 'light' else '#0B1222'}"/>
+  <circle cx="25" cy="29.5" r="4" fill="{C['amber']}"/>
+  <circle cx="39" cy="29.5" r="4" fill="{C['amber']}"/>
+  <rect x="22" y="43" width="20" height="3.5" rx="1.75" fill="#FFFFFF" opacity=".85"/>
+</svg>"""
 
 
-# ── Utilitários ───────────────────────────────────────────────────────────────
+# ══════════════════════════════════════════════════════════════════════════════
+# Estado e utilitários
+# ══════════════════════════════════════════════════════════════════════════════
+
+FORM_DEFAULTS = {"url": "", "objetivo": "", "fluxos": "", "fora": "", "extras": "",
+                 "login_user": "", "login_pass": "", "max_cenarios": 8}
+RUN_DEFAULTS = {"run_dir": None, "plan": None, "ran": False, "plan_fw": None, "ran_fw": None}
+
+if st.session_state.pop("_reset", False):                 # botão "Novo teste"
+    st.session_state.update({**FORM_DEFAULTS, **RUN_DEFAULTS, "_loaded": None})
+for k, v in {**FORM_DEFAULTS, **RUN_DEFAULTS}.items():
+    st.session_state.setdefault(k, v)
+
 
 def lines(text: str) -> list:
     return [l.strip() for l in (text or "").splitlines() if l.strip()]
@@ -42,106 +153,176 @@ def new_run_dir(url: str) -> Path:
     return d
 
 
-def run_streaming(cmd: list, box, extra_env: dict | None = None) -> int:
-    """Roda um comando e mostra o log ao vivo na tela."""
+def run_streaming(cmd: list, box, cwd: Path = ROOT, env: dict | None = None) -> int:
+    """Roda um comando e mostra o log ao vivo."""
     env = {**os.environ, "PYTHONUNBUFFERED": "1", "PYTHONIOENCODING": "utf-8",
-           "COLUMNS": "160", "TERM": "dumb", **(extra_env or {})}
-    proc = subprocess.Popen(cmd, cwd=str(ROOT), stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+           "COLUMNS": "160", "TERM": "dumb", **(env or {})}
+    proc = subprocess.Popen(cmd, cwd=str(cwd), stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                             text=True, encoding="utf-8", errors="replace", env=env)
     log = []
     for line in proc.stdout:
         if line.strip() and not set(line.strip()) <= set("─━═╭╮╰╯│ "):
             log.append(line.rstrip())
-            box.code("\n".join(log[-25:]), language=None)
+            box.code("\n".join(log[-22:]), language=None)
     proc.wait()
     return proc.returncode
 
 
-def ai_env() -> dict:
+def api_key_env() -> dict:
     key = st.session_state.get("api_key") or ""
     return {"GEMINI_API_KEY": key} if key else {}
 
 
+def has_key() -> bool:
+    k = ENV.get("GEMINI_API_KEY") or ""
+    return bool(st.session_state.get("api_key")) or (bool(k) and "sua_chave" not in k)
+
+
 def build_scope() -> dict:
     s = st.session_state
-    scope = {
-        "url": s.url.strip(),
-        "objetivo": s.objetivo.strip(),
-        "fluxos": lines(s.fluxos),
-        "fora_do_escopo": lines(s.fora),
-        "paginas_extras": lines(s.extras),
-        "max_cenarios": int(s.max_cenarios),
-    }
+    scope = {"url": s.url.strip(), "objetivo": s.objetivo.strip(), "fluxos": lines(s.fluxos),
+             "fora_do_escopo": lines(s.fora), "paginas_extras": lines(s.extras),
+             "max_cenarios": int(s.max_cenarios)}
     if s.login_user.strip():
         scope["login"] = {"usuario": s.login_user.strip(), "senha": s.login_pass}
     return scope
 
 
-def results_from_xml(xml: Path) -> list:
-    from robot.api import ExecutionResult
-    res = ExecutionResult(str(xml))
-    return [{"Cenário": t.name, "Status": "✅ Passou" if t.passed else "❌ Falhou",
-             "Tempo (s)": round(t.elapsed_time.total_seconds(), 1), "Mensagem": t.message[:200]}
-            for t in res.suite.all_tests]
+def test_file(run_dir: Path, fw: str) -> Path:
+    return run_dir / FRAMEWORKS[fw]["arquivo"]
 
 
-# ── Estado inicial ────────────────────────────────────────────────────────────
+def ensure_tests(run_dir: Path, fw: str) -> Path:
+    """Gera os testes do framework a partir do plano já existente (sem chamar a IA de novo)."""
+    path = test_file(run_dir, fw)
+    if path.exists():
+        return path
+    from core.models import WebElement, PageScrapeResult
+    from core.scope import load_scope
+    from modules.exporters import build_tests
+    data = json.loads((run_dir / "elements.json").read_text(encoding="utf-8"))
+    fields = WebElement.__dataclass_fields__
+    result = PageScrapeResult(
+        url=data["url"], title=data["title"], pages=data.get("pages", []), login=data.get("login", {}),
+        elements=[WebElement(**{k: v for k, v in e.items() if k in fields}) for e in data["elements"]])
+    scope = load_scope(str(run_dir / "escopo.yaml"))
+    plan = json.loads((run_dir / "plano.json").read_text(encoding="utf-8"))
+    return build_tests(fw, plan, result, scope, run_dir)
 
-DEFAULTS = {"url": "", "objetivo": "", "fluxos": "", "fora": "", "extras": "",
-            "login_user": "", "login_pass": "", "max_cenarios": 8,
-            "run_dir": None, "plan": None, "ran": False}
-for k, v in DEFAULTS.items():
-    st.session_state.setdefault(k, v)
+
+def zip_run(run_dir: Path) -> bytes:
+    """Pasta do teste em .zip (escopo sem a senha)."""
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
+        for f in run_dir.rglob("*"):
+            if not f.is_file() or "__pycache__" in f.parts:
+                continue
+            if f.name == "escopo.yaml":
+                data = yaml.safe_load(f.read_text(encoding="utf-8")) or {}
+                if data.get("login"):
+                    data["login"]["senha"] = ""
+                z.writestr(f.relative_to(run_dir).as_posix(), yaml.safe_dump(data, allow_unicode=True, sort_keys=False))
+            else:
+                z.write(f, f.relative_to(run_dir).as_posix())
+    return buf.getvalue()
 
 
-# ── Barra lateral: configuração ───────────────────────────────────────────────
+def section(n: int, title: str):
+    st.markdown(f'<div class="wt-step-title"><span class="n">{n}</span>{title}</div>', unsafe_allow_html=True)
+
+
+# ══════════════════════════════════════════════════════════════════════════════
+# Barra lateral
+# ══════════════════════════════════════════════════════════════════════════════
 
 with st.sidebar:
-    st.header("⚙️ Configuração")
+    st.markdown("### Gerar testes em")
+    SHORT = {"robot": "Robot", "playwright": "Playwright", "cypress": "Cypress"}
+    fw = st.segmented_control("Framework", list(FRAMEWORKS), default="robot", key="fw",
+                              format_func=lambda k: SHORT[k], label_visibility="collapsed") or "robot"
+    from modules.executor import cypress_installed
+    FW_NOTES = {
+        "robot": "Robot Framework: gera `.robot` com Browser Library e roda aqui.",
+        "playwright": "Gera testes Python (pytest) e roda aqui.",
+        "cypress": ("Gera `cenarios.cy.js` e roda aqui." if cypress_installed() else
+                    "Gera `cenarios.cy.js`. Para rodar aqui, instale uma vez: "
+                    "`cd webtestai/cypress_runner && npm install`"),
+    }
+    st.caption(FW_NOTES[fw])
 
-    if ENV.get("GEMINI_API_KEY") and "sua_chave" not in ENV.get("GEMINI_API_KEY", ""):
-        st.success("Chave do Gemini carregada do .env")
+    st.markdown("### Configuração")
+    if has_key() and not st.session_state.get("api_key"):
+        st.success("Chave do Gemini carregada do .env", icon=":material/key:")
     else:
         st.text_input("Chave do Gemini", type="password", key="api_key",
-                      help="Crie grátis em aistudio.google.com/app/apikey. Sem chave, roda só um smoke test.")
-
+                      help="Crie grátis em aistudio.google.com/app/apikey. Sem chave, a ferramenta faz só um smoke test.")
     usar_ia = st.toggle("Usar IA para planejar", value=True)
     browser = st.selectbox("Navegador", ["chromium", "firefox", "webkit"])
     headed = st.toggle("Mostrar navegador ao rodar", value=False)
     st.number_input("Máximo de cenários", 1, 30, key="max_cenarios")
 
-    st.divider()
-    up = st.file_uploader("Carregar escopo salvo (.yaml)", type=["yaml", "yml"])
+    st.markdown("### Escopo salvo")
+    up = st.file_uploader("Carregar escopo (.yaml)", type=["yaml", "yml"], label_visibility="collapsed")
     if up and st.session_state.get("_loaded") != up.name:
         data = yaml.safe_load(up.read()) or {}
         st.session_state.update({
             "url": data.get("url", ""), "objetivo": data.get("objetivo", "") or "",
-            "fluxos": "\n".join(data.get("fluxos") or []),
-            "fora": "\n".join(data.get("fora_do_escopo") or []),
+            "fluxos": "\n".join(data.get("fluxos") or []), "fora": "\n".join(data.get("fora_do_escopo") or []),
             "extras": "\n".join(data.get("paginas_extras") or []),
             "login_user": (data.get("login") or {}).get("usuario", ""),
-            "login_pass": str((data.get("login") or {}).get("senha", "")),
-            "max_cenarios": int(data.get("max_cenarios") or 8), "_loaded": up.name,
-        })
+            "login_pass": str((data.get("login") or {}).get("senha", "") or ""),
+            "max_cenarios": int(data.get("max_cenarios") or 8), "_loaded": up.name})
         st.rerun()
 
     st.caption("No plano gratuito do Gemini, o Google pode usar os dados enviados. "
                "Para sistemas internos, use o plano pago ou desligue a IA.")
 
 
-# ── Cabeçalho ─────────────────────────────────────────────────────────────────
+# ══════════════════════════════════════════════════════════════════════════════
+# Cabeçalho + progresso
+# ══════════════════════════════════════════════════════════════════════════════
 
-st.title("🧪 Web Testaí")
-st.caption("Descreva o que testar. A IA monta o plano, você revisa e a ferramenta roda os testes no Robot Framework.")
+h1, h2 = st.columns([5, 2], vertical_alignment="center")
+with h1:
+    st.markdown(f"""<div class="wt-header">{ROBOT_SVG}<div>
+      <div class="wt-title">Web Testaí</div>
+      <div class="wt-sub">Descreva o que testar. A IA planeja, você revisa e a ferramenta roda.</div>
+    </div></div>""", unsafe_allow_html=True)
+with h2:
+    b1, b2 = st.columns([3, 2])
+    if b1.button("Novo teste", icon=":material/add:", use_container_width=True,
+                 help="Limpa o formulário e começa do zero (os testes salvos continuam na pasta reports)"):
+        st.session_state["_reset"] = True
+        st.rerun()
+    dark_label = "Claro" if MODE == "dark" else "Escuro"
+    if b2.button(dark_label, icon=":material/light_mode:" if MODE == "dark" else ":material/dark_mode:",
+                 use_container_width=True, help="Alternar tema claro/escuro"):
+        st.session_state.theme = "light" if MODE == "dark" else "dark"
+        st.rerun()
 
-# ── Passo 1: o que testar ─────────────────────────────────────────────────────
+has_plan, has_run = bool(st.session_state.plan), bool(st.session_state.ran)
+states = ["done" if has_plan else "now",
+          "done" if has_run else ("now" if has_plan else ""),
+          "done" if has_run else ("now" if has_plan else ""),
+          "done" if has_run else ""]
+labels = ["Escopo", "Plano", "Execução", "Resultado"]
+steps_html = "".join(
+    f'<div class="wt-step {s}"><span class="dot">{i + 1}</span>{lbl}'
+    f'{"<span class=bar></span>" if i < 3 else ""}</div>'
+    for i, (s, lbl) in enumerate(zip(states, labels)))
+st.markdown(f'<div class="wt-steps">{steps_html}</div>', unsafe_allow_html=True)
 
-st.subheader("1. O que você quer testar?")
-with st.form("escopo"):
+
+# ══════════════════════════════════════════════════════════════════════════════
+# 1. Escopo
+# ══════════════════════════════════════════════════════════════════════════════
+
+section(1, "O que você quer testar?")
+with st.form("escopo", border=False):
     st.text_input("URL do sistema *", key="url", placeholder="https://www.saucedemo.com")
     st.text_area("Objetivo", key="objetivo", height=70,
                  placeholder="Loja virtual. Validar login e adição de produto ao carrinho.")
-    st.text_area("Fluxos a testar (um por linha)", key="fluxos", height=120,
+    st.text_area("Fluxos a testar (um por linha)", key="fluxos", height=130,
                  placeholder="Login com usuário e senha válidos deve abrir a lista de produtos\n"
                              "Login com senha errada deve mostrar mensagem de erro\n"
                              "Adicionar um produto ao carrinho deve mostrar 1 no contador")
@@ -150,113 +331,151 @@ with st.form("escopo"):
     c2.text_input("Senha de login (opcional)", key="login_pass", type="password")
     with st.expander("Mais opções"):
         st.text_area("Outras páginas para mapear (uma URL por linha, acessadas após o login)", key="extras", height=70)
-        st.text_area("Fora do escopo (o que NÃO testar, um por linha)", key="fora", height=70)
-    gerar = st.form_submit_button("🔍 Gerar plano de testes", type="primary", use_container_width=True)
+        st.text_area("Fora do escopo (o que não testar, um por linha)", key="fora", height=70)
+    gerar = st.form_submit_button(f"Gerar plano de testes em {FRAMEWORKS[fw]['nome']}", type="primary",
+                                  icon=":material/auto_awesome:", use_container_width=True)
 
 if gerar:
     if not st.session_state.url.strip().startswith(("http://", "https://")):
         st.error("Informe a URL completa, começando com http:// ou https://")
         st.stop()
-    tem_chave = bool(st.session_state.get("api_key")) or (
-        ENV.get("GEMINI_API_KEY") and "sua_chave" not in ENV.get("GEMINI_API_KEY", ""))
-    if usar_ia and not tem_chave:
+    if usar_ia and not has_key():
         st.info("Sem chave do Gemini: será gerado só um smoke test (carregamento + menu). "
                 "Coloque a chave na barra lateral para a IA seguir os seus fluxos.")
-    if usar_ia and not st.session_state.fluxos.strip():
+    elif usar_ia and not st.session_state.fluxos.strip():
         st.warning("Sem fluxos, a IA faz só um smoke test. Para testes melhores, descreva os fluxos.")
 
     scope = build_scope()
     run_dir = new_run_dir(scope["url"])
     (run_dir / "escopo.yaml").write_text(yaml.safe_dump(scope, allow_unicode=True, sort_keys=False), encoding="utf-8")
-
-    cmd = [sys.executable, str(PKG / "main.py"), "--escopo", str(run_dir / "escopo.yaml"),
-           "--saida", str(run_dir), "--so-plano", "--no-report", "--browser", browser]
+    cmd = [sys.executable, str(PKG / "main.py"), "--escopo", str(run_dir / "escopo.yaml"), "--saida", str(run_dir),
+           "--so-plano", "--no-report", "--browser", browser, "--framework", fw]
     if not usar_ia:
         cmd.append("--no-ai")
 
     with st.status("Mapeando o site e planejando os cenários...", expanded=True) as status:
-        code = run_streaming(cmd, st.empty(), ai_env())
-        plan_file = run_dir / "plano.json"
-        if code == 0 and plan_file.exists() and (run_dir / "scenarios.robot").exists():
+        code = run_streaming(cmd, st.empty(), env=api_key_env())
+        if code == 0 and (run_dir / "plano.json").exists() and test_file(run_dir, fw).exists():
             status.update(label="Plano pronto", state="complete", expanded=False)
-            st.session_state.update(run_dir=str(run_dir), ran=False,
-                                    plan=json.loads(plan_file.read_text(encoding="utf-8")))
-        else:
-            status.update(label="Não foi possível gerar o plano (veja o log acima)", state="error")
-            st.session_state.update(plan=None, run_dir=None)
+            st.session_state.update(run_dir=str(run_dir), ran=False, plan_fw=fw,
+                                    plan=json.loads((run_dir / "plano.json").read_text(encoding="utf-8")))
+            st.rerun()
+        status.update(label="Não foi possível gerar o plano (veja o log acima)", state="error")
+        st.session_state.update(plan=None, run_dir=None)
 
-# ── Passo 2: revisar plano ────────────────────────────────────────────────────
+
+# ══════════════════════════════════════════════════════════════════════════════
+# 2. Plano  ·  3. Execução  ·  4. Resultado
+# ══════════════════════════════════════════════════════════════════════════════
 
 plan = st.session_state.plan
 if plan:
     run_dir = Path(st.session_state.run_dir)
-    st.subheader("2. Revise o plano")
+    if not run_dir.exists():           # pasta apagada por fora
+        st.session_state.update(RUN_DEFAULTS)
+        st.rerun()
+
+    # trocar de framework depois do plano não chama a IA de novo
+    tf = ensure_tests(run_dir, fw)
+
+    hdr, act = st.columns([3, 2], vertical_alignment="bottom")
+    with hdr:
+        section(2, "Revise o plano")
+    with act:
+        a1, a2 = st.columns(2)
+        a1.download_button("Salvar testes", zip_run(run_dir), icon=":material/download:",
+                           file_name=f"webtestai_{run_dir.name}.zip", use_container_width=True,
+                           help="Baixa o plano, os testes nos frameworks gerados e os relatórios (.zip, sem a senha)")
+        with a2.popover("Apagar testes", icon=":material/delete:", use_container_width=True):
+            olds = [d for d in REPORTS.iterdir() if d.is_dir()] if REPORTS.exists() else []
+            st.caption("Os arquivos são removidos do seu computador.")
+            if st.button("Apagar este teste", type="primary", use_container_width=True):
+                shutil.rmtree(run_dir, ignore_errors=True)
+                st.session_state.update(RUN_DEFAULTS)
+                st.toast("Teste apagado", icon=":material/delete:")
+                st.rerun()
+            if st.button(f"Apagar todos os testes gerados ({len(olds)})", use_container_width=True):
+                for d in olds:
+                    shutil.rmtree(d, ignore_errors=True)
+                st.session_state.update(RUN_DEFAULTS)
+                st.toast(f"{len(olds)} teste(s) apagado(s)", icon=":material/delete:")
+                st.rerun()
 
     if not plan["cenarios"]:
-        st.error("Nenhum cenário válido. Ajuste os fluxos ou adicione as páginas que faltam em 'Mais opções'.")
+        st.error("Nenhum cenário válido. Ajuste os fluxos ou adicione as páginas que faltam em Mais opções.")
     else:
         rows = [{"Rodar": True, "Cenário": c["nome"], "Fluxo do escopo": c.get("fluxo", ""),
                  "Tipo": ", ".join(c.get("tags", [])), "Passos": len(c["passos"])} for c in plan["cenarios"]]
-        edited = st.data_editor(rows, hide_index=True, use_container_width=True,
-                                disabled=["Cenário", "Fluxo do escopo", "Tipo", "Passos"], key="sel")
-
-        with st.expander("Ver passos de cada cenário"):
+        edited = st.data_editor(rows, hide_index=True, use_container_width=True, key="sel",
+                                disabled=["Cenário", "Fluxo do escopo", "Tipo", "Passos"])
+        with st.expander("Passos de cada cenário"):
             for c in plan["cenarios"]:
                 st.markdown(f"**{c['nome']}**")
                 st.markdown("\n".join(
                     f"{i}. `{p['acao']}` {p.get('elemento', '')} {('→ ' + p['valor']) if p.get('valor') else ''}"
                     for i, p in enumerate(c["passos"], 1)))
-        with st.expander("Ver arquivo .robot gerado"):
-            st.code((run_dir / "scenarios.robot").read_text(encoding="utf-8"), language="robotframework")
+        lang = {"robot": "robotframework", "playwright": "python", "cypress": "javascript"}[fw]
+        with st.expander(f"Código gerado em {FRAMEWORKS[fw]['nome']} ({tf.name})"):
+            st.code(tf.read_text(encoding="utf-8"), language=lang)
+            st.download_button(f"Baixar {tf.name}", tf.read_bytes(), file_name=tf.name, icon=":material/code:")
 
     for nc in plan.get("nao_cobertos", []):
         st.warning(f"**Não coberto:** {nc['fluxo']} — {nc['motivo']}")
 
-    # ── Passo 3: rodar ────────────────────────────────────────────────────────
+    # ── 3. Execução ──────────────────────────────────────────────────────────
     if plan["cenarios"]:
         escolhidos = [r["Cenário"] for r in edited if r["Rodar"]]
-        st.subheader("3. Rodar os testes")
-        if st.button(f"▶️ Rodar {len(escolhidos)} cenário(s)", type="primary",
-                     disabled=not escolhidos, use_container_width=True):
-            from modules.executor import build_command
-            cmd = build_command(run_dir / "scenarios.robot", run_dir, browser, headed)
-            # roda só os cenários marcados ([ ] escapado porque o Robot usa padrão glob)
-            for name in escolhidos:
-                cmd[-1:-1] = ["--test", name.replace("[", "[[]")]
+        section(3, "Rodar os testes")
+        from modules.executor import build_run
+        run = build_run(fw, tf, run_dir, browser, headed, only=escolhidos)
+        if run is None:
+            st.info("O arquivo Cypress está pronto para baixar. Para rodar aqui, instale o Cypress uma vez "
+                    "(precisa do Node.js):\n\n```\ncd webtestai/cypress_runner\nnpm install\n```\n"
+                    "Depois reinicie a interface.", icon=":material/info:")
+        elif st.button(f"Rodar {len(escolhidos)} cenário(s) em {FRAMEWORKS[fw]['nome']}", type="primary",
+                       icon=":material/play_arrow:", disabled=not escolhidos, use_container_width=True):
+            cmd, cwd, env = run
+            for old in ("output.xml", "junit.xml"):           # resultado anterior não conta
+                (run_dir / old).unlink(missing_ok=True)
             with st.status("Executando no navegador...", expanded=True) as status:
-                code = run_streaming(cmd, st.empty())
+                code = run_streaming(cmd, st.empty(), cwd=cwd, env=env)
                 status.update(label="Execução finalizada", state="complete" if code == 0 else "error",
                               expanded=False)
-            st.session_state.ran = True
+            st.session_state.update(ran=True, ran_fw=fw)
+            st.rerun()
 
-    # ── Passo 4: resultado ────────────────────────────────────────────────────
-    xml = run_dir / "output.xml"
-    if st.session_state.ran and xml.exists():
-        st.subheader("4. Resultado")
-        res = results_from_xml(xml)
-        ok = sum(r["Status"].startswith("✅") for r in res)
-        m1, m2, m3 = st.columns(3)
-        m1.metric("Cenários", len(res))
-        m2.metric("Passaram", ok)
-        m3.metric("Falharam", len(res) - ok)
-        st.dataframe(res, hide_index=True, use_container_width=True)
+    # ── 4. Resultado ─────────────────────────────────────────────────────────
+    if st.session_state.ran:
+        from modules.executor import read_results
+        rfw = st.session_state.ran_fw or fw
+        res = read_results(run_dir, rfw)
+        if res:
+            section(4, "Resultado")
+            ok = sum(r["passou"] for r in res)
+            pct = round(100 * ok / len(res))
+            st.markdown(f"""
+            <div class="wt-score">
+              <div><b>{len(res)}</b><span>cenários em {FRAMEWORKS[rfw]['nome']}</span></div>
+              <div class="ok"><b>{ok}</b><span>passaram</span></div>
+              <div class="ko"><b>{len(res) - ok}</b><span>falharam</span></div>
+              <div><b>{pct}%</b><span>de sucesso</span></div>
+            </div><div class="wt-bar"><i style="width:{pct}%"></i></div>""", unsafe_allow_html=True)
+            st.dataframe([{"Cenário": r["nome"], "Status": "✅ Passou" if r["passou"] else "❌ Falhou",
+                           "Tempo (s)": r["tempo"], "Mensagem": r["mensagem"][:240]} for r in res],
+                         hide_index=True, use_container_width=True)
 
-        shots = sorted((run_dir / "browser" / "screenshot").glob("*.png")) if (run_dir / "browser").exists() else []
-        if shots:
-            with st.expander(f"📸 Prints das falhas ({len(shots)})"):
-                for img in shots:
-                    st.image(str(img), caption=img.name)
-
-        d1, d2, d3 = st.columns(3)
-        for col, fname, label in [(d1, "report.html", "📄 Relatório"), (d2, "log.html", "🧾 Log detalhado")]:
-            f = run_dir / fname
-            if f.exists():
-                col.download_button(label, f.read_bytes(), file_name=fname, use_container_width=True)
-        # escopo para reutilizar depois — SEM a senha
-        saved = yaml.safe_load((run_dir / "escopo.yaml").read_text(encoding="utf-8"))
-        if saved.get("login"):
-            saved["login"]["senha"] = ""
-        d3.download_button("💾 Salvar escopo (sem senha)",
-                           yaml.safe_dump(saved, allow_unicode=True, sort_keys=False).encode("utf-8"),
-                           file_name="escopo.yaml", use_container_width=True)
-        st.caption(f"Arquivos salvos em: {run_dir}")
+            shots = sorted(run_dir.rglob("*.png"))
+            if shots:
+                with st.expander(f"Prints das falhas ({len(shots)})", icon=":material/photo_camera:"):
+                    for img in shots:
+                        st.image(str(img), caption=img.name)
+            reps = [(n, l) for n, l in (("report.html", "Relatório"), ("log.html", "Log detalhado"))
+                    if (run_dir / n).exists() and rfw == "robot"]
+            if reps:
+                cols = st.columns(len(reps))
+                for col, (n, l) in zip(cols, reps):
+                    col.download_button(l, (run_dir / n).read_bytes(), file_name=n,
+                                        icon=":material/description:", use_container_width=True)
+            st.caption(f"Arquivos em: {run_dir}")
+        else:
+            st.warning("A execução terminou sem gerar resultado. Veja o log da execução acima.")

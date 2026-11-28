@@ -1,0 +1,410 @@
+"""
+Exportadores — convertem o MESMO plano (plano.json) em outros frameworks.
+
+  Robot Framework  → ai_generator.build_robot()            (scenarios.robot)
+  Playwright       → build_playwright()  pytest + Python   (test_cenarios.py + conftest.py)
+  Cypress          → build_cypress()     JavaScript        (cenarios.cy.js)
+
+Todos usam final_steps(): navegação automática, abertura de aba/lista/submenu e
+correções de "selecionar" já resolvidas. Os locators vêm do scraper (best_locator).
+"""
+
+import json
+import re
+import sys
+import unicodedata
+from pathlib import Path
+from urllib.parse import urljoin
+
+sys.path.insert(0, str(Path(__file__).parent.parent))
+from core.models import PageScrapeResult
+from core import logger
+from config.settings import BLOQUEAR_ANUNCIOS, AD_HOSTS
+from modules.ai_generator import final_steps, used_uids
+
+FRAMEWORKS = {
+    "robot":      {"nome": "Robot Framework", "arquivo": "scenarios.robot"},
+    "playwright": {"nome": "Playwright",      "arquivo": "test_cenarios.py"},
+    "cypress":    {"nome": "Cypress",         "arquivo": "cenarios.cy.js"},
+}
+
+VAR_RE = re.compile(r"^\$\{([A-Za-z0-9_]+)\}$")
+
+
+def slug(nome: str) -> str:
+    """'Login Válido' -> 'login_valido' (nome de função de teste)."""
+    s = unicodedata.normalize("NFKD", nome).encode("ascii", "ignore").decode()
+    s = re.sub(r"[^a-zA-Z0-9]+", "_", s).strip("_").lower()
+    return s or "cenario"
+
+
+def _massa_key(value: str):
+    """'${EMAIL}' -> 'email' (ou None se for valor literal)."""
+    m = VAR_RE.match(str(value or ""))
+    return m.group(1).lower() if m else None
+
+
+def _plan_steps(plan: dict, result: PageScrapeResult) -> dict:
+    return {**plan, "cenarios": [{**c, "passos": final_steps(c["passos"], result)} for c in plan["cenarios"]]}
+
+
+def _unique_names(plan: dict) -> list:
+    seen, out = set(), []
+    for c in plan["cenarios"]:
+        n = slug(c["nome"])
+        base, i = n, 2
+        while n in seen:
+            n, i = f"{base}_{i}", i + 1
+        seen.add(n)
+        out.append(n)
+    return out
+
+
+# ══════════════════════════════════════════════════════════════════════════════
+# PLAYWRIGHT (Python + pytest)
+# ══════════════════════════════════════════════════════════════════════════════
+
+_CONFTEST = '''"""Gerado pelo WebTestAI — configuração dos testes Playwright (pytest)."""
+import os
+from pathlib import Path
+from urllib.parse import urlparse
+
+import pytest
+from playwright.sync_api import sync_playwright, expect
+
+BROWSER = os.getenv("BROWSER", "chromium")
+HEADLESS = os.getenv("HEADLESS", "true").lower() == "true"
+BLOQUEAR_ANUNCIOS = {bloquear}
+AD_HOSTS = {ad_hosts}
+SHOTS = Path(__file__).parent / "screenshots"
+
+expect.set_options(timeout=10_000)
+
+
+def _block_ads(route):
+    host = urlparse(route.request.url).hostname or ""
+    if any(host == h or host.endswith("." + h) for h in AD_HOSTS):
+        return route.abort()
+    return route.continue_()
+
+
+@pytest.hookimpl(hookwrapper=True)
+def pytest_runtest_makereport(item, call):
+    outcome = yield
+    rep = outcome.get_result()
+    setattr(item, "rep_" + rep.when, rep)
+
+
+@pytest.fixture
+def page(request):
+    with sync_playwright() as p:
+        browser = getattr(p, BROWSER).launch(headless=HEADLESS)
+        context = browser.new_context(viewport={{"width": 1366, "height": 768}})
+        if BLOQUEAR_ANUNCIOS:
+            context.route("**/*", _block_ads)
+        pg = context.new_page()
+        pg.set_default_timeout(10_000)
+        pg.goto(request.module.URL, wait_until="load")
+        yield pg
+        rep = getattr(request.node, "rep_call", None)
+        if rep is not None and rep.failed:          # print da tela quando o teste falha
+            SHOTS.mkdir(exist_ok=True)
+            pg.screenshot(path=str(SHOTS / f"{{request.node.name}}.png"))
+        browser.close()
+'''
+
+
+def _py_val(value, massa: dict) -> str:
+    k = _massa_key(value)
+    if k == "login_usuario":
+        return 'LOGIN["usuario"]'
+    if k == "login_senha":
+        return 'LOGIN["senha"]'
+    if k and k in massa:
+        return f'DADOS["{k}"]'
+    return repr(str(value or ""))
+
+
+def _py_step(p: dict, result: PageScrapeResult, massa: dict) -> list:
+    a = p["acao"]
+    loc = f'L(page, "{p["elemento"]}")' if p.get("elemento") else None
+    v = _py_val(p.get("valor", ""), massa)
+    el = result.by_uid(p["elemento"]) if p.get("elemento") else None
+
+    if a == "abrir":
+        url = p["valor"] if p["valor"].startswith("http") else urljoin(result.url, p["valor"])
+        return [f'page.goto({url!r}, wait_until="load")']
+    if a == "login":                return ["fazer_login(page)"]
+    if a in ("clicar", "_abrir_gatilho"): return [f"{loc}.click()"]
+    if a in ("_hover", "passar_mouse"):  return [f"{loc}.hover()"]
+    if a == "_clicar_texto":
+        return [f"{loc}.click()", "page.locator('text=\"' + " + v + " + '\" >> visible=true').first.click()"]
+    if a == "preencher":            return [f"{loc}.fill({v})"]
+    if a == "selecionar":           return [f"{loc}.select_option(label={v})"]
+    if a == "marcar":               return [f"{loc}.check()"]
+    if a == "desmarcar":            return [f"{loc}.uncheck()"]
+    if a == "pressionar":           return [f"page.keyboard.press({v})"]
+    if a == "aceitar_alerta":
+        if p.get("valor"):
+            return [f'page.once("dialog", lambda d: d.accept({v}) if d.type == "prompt" else d.accept())']
+        return ['page.once("dialog", lambda d: d.accept())']
+    if a == "cancelar_alerta":      return ['page.once("dialog", lambda d: d.dismiss())']
+    if a == "abrir_nova_aba":
+        return ["with page.context.expect_page() as nova:",
+                f"    {loc}.click()",
+                "aba = nova.value",
+                'aba.wait_for_load_state("load")',
+                'assert aba.url != "about:blank"',
+                "aba.close()"]
+    if a == "verificar_visivel":    return [f"expect({loc}).to_be_visible()"]
+    if a == "verificar_texto":      return [f'expect(page.locator("body")).to_contain_text({v})']
+    if a == "verificar_valor":
+        if el and el.tag == "select":
+            return [f'expect({loc}.locator("option:checked")).to_have_text({v})']
+        if el and el.tag in ("input", "textarea"):
+            return [f"expect({loc}).to_have_value({v})"]
+        return [f"expect({loc}).to_have_text({v})"]
+    if a == "verificar_marcado":    return [f"expect({loc}).to_be_checked()"]
+    if a == "verificar_desmarcado": return [f"expect({loc}).not_to_be_checked()"]
+    if a == "verificar_url":        return [f"expect(page).to_have_url(re.compile(re.escape({v})))"]
+    if a == "verificar_titulo":     return [f"expect(page).to_have_title(re.compile(re.escape({v})))"]
+    raise ValueError(f"Ação desconhecida: {a}")
+
+
+def build_playwright(plan: dict, result: PageScrapeResult, scope: dict, output_path: Path) -> str:
+    """Gera test_cenarios.py (+ conftest.py na mesma pasta)."""
+    logger.step(4, "Gerando testes Playwright (pytest) a partir do plano")
+    plan = _plan_steps(plan, result)
+    massa = scope["massa_de_dados"]
+    names = _unique_names(plan)
+
+    L = ['"""',
+         "Gerado pelo WebTestAI a partir de plano.json — Playwright (Python + pytest)",
+         f"Objetivo: {scope['objetivo'][:200]}",
+         "Rodar: pytest test_cenarios.py -v",
+         '"""',
+         "import re",
+         "from playwright.sync_api import expect",
+         "",
+         f"URL = {result.url!r}",
+         f"DADOS = {json.dumps(massa, ensure_ascii=False, indent=4)}",
+         ""]
+    if result.login:
+        from pprint import pformat
+        login = {"url": result.login["url"], "usuario": str(scope["login"].get("usuario", "")),
+                 "senha": str(scope["login"].get("senha", "")), "campo_usuario": result.login["usuario"],
+                 "campo_senha": result.login["senha"], "botao": result.login.get("botao")}
+        L += ["LOGIN = " + pformat(login, sort_dicts=False), ""]
+    L.append("# Locators capturados pelo scraper (a IA não escreve locator)")
+    L.append("LOC = {")
+    for uid in used_uids(plan):
+        e = result.by_uid(uid)
+        desc = (e.label or e.text or e.placeholder or e.name or e.element_type or "").strip().replace("\n", " ")[:50]
+        L.append(f"    {uid!r}: {e.best_locator()!r},  # {desc}")
+    L += ["}", "",
+          "",
+          "def L(page, uid):",
+          '    """Locator pelo uid. \'A >>> B\' = elemento B dentro do iframe A."""',
+          '    *frames, alvo = LOC[uid].split(" >>> ")',
+          "    ctx = page",
+          "    for f in frames:",
+          "        ctx = ctx.frame_locator(f)",
+          "    return ctx.locator(alvo)",
+          ""]
+    if result.login:
+        L += ["",
+              "def fazer_login(page):",
+              '    page.goto(LOGIN["url"], wait_until="load")',
+              '    page.locator(LOGIN["campo_usuario"]).fill(LOGIN["usuario"])',
+              '    page.locator(LOGIN["campo_senha"]).fill(LOGIN["senha"])',
+              '    if LOGIN["botao"]:',
+              '        page.locator("css=" + LOGIN["botao"]).click()',
+              "    else:",
+              '        page.locator(LOGIN["campo_senha"]).press("Enter")',
+              '    page.wait_for_load_state("load")',
+              ""]
+    for c, name in zip(plan["cenarios"], names):
+        doc = f'{c["nome"]} — {c.get("fluxo", "")}'.replace('"', "'").replace("\\", "/")
+        L += ["", f"def test_{name}(page):", f'    """{doc}"""']
+        for p in c["passos"]:
+            for line in _py_step(p, result, massa):
+                L.append("    " + line)
+    content = "\n".join(L) + "\n"
+    output_path.write_text(content, encoding="utf-8")
+    (output_path.parent / "conftest.py").write_text(
+        _CONFTEST.format(bloquear=BLOQUEAR_ANUNCIOS, ad_hosts=repr(AD_HOSTS)), encoding="utf-8")
+    logger.success(f"Arquivo gerado: {output_path.name} + conftest.py ({len(names)} testes)")
+    return content
+
+
+# ══════════════════════════════════════════════════════════════════════════════
+# CYPRESS (JavaScript)
+# ══════════════════════════════════════════════════════════════════════════════
+
+_XPATH_TEXT = re.compile(r'^xpath=\(//([a-zA-Z0-9*]+)\[normalize-space\(\)="(.*)"\]\)\[1\]$')
+_ROLE = re.compile(r'^role=(link|button)\[name="(.*)"\](?: >> nth=0)?$')
+_TEXT = re.compile(r'^text="(.*)"(?: >> visible=true)?(?: >> nth=0)?$')
+
+
+def _js(s) -> str:
+    return json.dumps(str(s), ensure_ascii=False)
+
+
+def _cy_target(sel: str, inside: bool) -> str:
+    """Converte um locator do scraper num comando Cypress (cy.get / .find / .contains)."""
+    get = ".find" if inside else "cy.get"
+    con = ".contains" if inside else "cy.contains"
+    if sel.startswith("id="):
+        return f'{get}({_js("[id=" + json.dumps(sel[3:]) + "]")})'
+    m = _ROLE.match(sel)
+    if m:
+        tags = "a" if m.group(1) == "link" else 'button, input[type="submit"], input[type="button"], [role="button"]'
+        nome = m.group(2).replace('\\"', '"')
+        return f"{con}({_js(tags)}, {_js(nome)})"
+    m = _XPATH_TEXT.match(sel)
+    if m:
+        tag = "*" if m.group(1) == "*" else m.group(1)
+        txt = m.group(2).replace('\\"', '"')
+        padrao = _js("^\\s*" + re.escape(txt) + "\\s*$")
+        return f"{con}({_js(tag)}, new RegExp({padrao}))"
+    m = _TEXT.match(sel)
+    if m:
+        return f"{con}({_js(m.group(1))})"
+    if sel.startswith("css="):
+        css = sel[4:]
+        first = css.endswith(" >> nth=0")
+        css = css.replace(" >> nth=0", "")
+        return f"{get}({_js(css)})" + (".first()" if first else "")
+    if sel.startswith("xpath="):   # raro: precisa do plugin @cypress/xpath
+        return f"cy.xpath({_js(sel[6:])})"
+    return f"{get}({_js(sel)})"
+
+
+def _cy_loc(e) -> str:
+    *frames, alvo = e.best_locator().split(" >>> ")
+    if not frames:
+        return _cy_target(alvo, inside=False)
+    chain = ""
+    for i, f in enumerate(frames):
+        css = f[4:] if f.startswith("css=") else f
+        chain += (f"cy.get({_js(css)})" if i == 0 else f".find({_js(css)})") + \
+                 ".its('0.contentDocument.body').should('not.be.empty').then(cy.wrap)"
+    return chain + _cy_target(alvo, inside=True)
+
+
+def _cy_val(value, massa: dict) -> str:
+    k = _massa_key(value)
+    if k == "login_usuario":
+        return "LOGIN.usuario"
+    if k == "login_senha":
+        return "LOGIN.senha"
+    if k and k in massa:
+        return f"DADOS.{k}"
+    return _js(value or "")
+
+
+_KEYS = {"enter": "{enter}", "escape": "{esc}", "esc": "{esc}", "backspace": "{backspace}",
+         "arrowdown": "{downArrow}", "arrowup": "{upArrow}"}
+
+
+def _cy_step(p: dict, result: PageScrapeResult, massa: dict) -> list:
+    a = p["acao"]
+    el = result.by_uid(p["elemento"]) if p.get("elemento") else None
+    loc = _cy_loc(el) if el else None
+    v = _cy_val(p.get("valor", ""), massa)
+    force = "{ force: true }" if el is not None and el.abre_com and el.abre_modo != "clique" else ""
+
+    if a == "abrir":
+        url = p["valor"] if p["valor"].startswith("http") else urljoin(result.url, p["valor"])
+        return [f"cy.visit({_js(url)})"]
+    if a == "login":                return ["login()"]
+    if a in ("clicar", "_abrir_gatilho"): return [f"{loc}.click({force})"]
+    if a in ("_hover", "passar_mouse"):  return [f"{loc}.trigger('mouseover')"]
+    if a == "_clicar_texto":        return [f"{loc}.click()", f"cy.contains({v}).click()"]
+    if a == "preencher":
+        if not p.get("valor"):
+            return [f"{loc}.clear()"]
+        return [f"{loc}.clear().type({v}, {{ parseSpecialCharSequences: false }})"]
+    if a == "selecionar":           return [f"{loc}.select({v})"]
+    if a == "marcar":               return [f"{loc}.check({force})"]
+    if a == "desmarcar":            return [f"{loc}.uncheck({force})"]
+    if a == "pressionar":
+        key = _KEYS.get(str(p.get("valor", "")).lower())
+        return [f"cy.focused().type({_js(key)})"] if key else [f"// tecla {p.get('valor')} não suportada pelo Cypress"]
+    if a == "aceitar_alerta":
+        out = ["cy.on('window:alert', () => true)", "cy.on('window:confirm', () => true)"]
+        if p.get("valor"):
+            out.append(f"cy.window().then((w) => cy.stub(w, 'prompt').returns({v}))")
+        return out
+    if a == "cancelar_alerta":
+        return ["cy.on('window:confirm', () => false)", "cy.window().then((w) => cy.stub(w, 'prompt').returns(null))"]
+    if a == "abrir_nova_aba":       # Cypress não controla abas: abre o link na mesma aba e volta
+        return [f"{loc}.invoke('removeAttr', 'target').click()",
+                "cy.url().should('not.eq', 'about:blank')",
+                "cy.go('back')"]
+    if a == "verificar_visivel":    return [f"{loc}.should('be.visible')"]
+    if a == "verificar_texto":      return [f"cy.get('body').should('contain.text', {v})"]
+    if a == "verificar_valor":
+        if el and el.tag == "select":
+            return [f"{loc}.find('option:selected').invoke('text').invoke('trim').should('eq', {v})"]
+        if el and el.tag in ("input", "textarea"):
+            return [f"{loc}.should('have.value', {v})"]
+        return [f"{loc}.invoke('text').invoke('trim').should('eq', {v})"]
+    if a == "verificar_marcado":    return [f"{loc}.should('be.checked')"]
+    if a == "verificar_desmarcado": return [f"{loc}.should('not.be.checked')"]
+    if a == "verificar_url":        return [f"cy.url().should('include', {v})"]
+    if a == "verificar_titulo":     return [f"cy.title().should('include', {v})"]
+    raise ValueError(f"Ação desconhecida: {a}")
+
+
+def build_cypress(plan: dict, result: PageScrapeResult, scope: dict, output_path: Path) -> str:
+    """Gera cenarios.cy.js (sem plugins: iframes e alertas resolvidos com recursos nativos)."""
+    logger.step(4, "Gerando testes Cypress a partir do plano")
+    plan = _plan_steps(plan, result)
+    massa = scope["massa_de_dados"]
+    hosts = "|".join(re.escape(h) for h in AD_HOSTS)
+
+    L = ["// Gerado pelo WebTestAI a partir de plano.json — Cypress",
+         f"// Objetivo: {scope['objetivo'][:200]}",
+         "// Rodar: npx cypress run --spec cypress/e2e/cenarios.cy.js",
+         "",
+         f"const URL = {_js(result.url)}",
+         f"const DADOS = {json.dumps(massa, ensure_ascii=False, indent=2)}"]
+    if result.login:
+        L.append(f"const LOGIN = {json.dumps({'url': result.login['url'], 'usuario': str(scope['login'].get('usuario', '')), 'senha': str(scope['login'].get('senha', ''))}, ensure_ascii=False, indent=2)}")
+        user_loc = _cy_target(result.login["usuario"], inside=False)
+        pass_loc = _cy_target(result.login["senha"], inside=False)
+        L += ["",
+              "function login() {",
+              "  cy.visit(LOGIN.url)",
+              f"  {user_loc}.clear().type(LOGIN.usuario, {{ log: false }})",
+              f"  {pass_loc}.clear().type(LOGIN.senha + '{{enter}}', {{ log: false }})",
+              "}"]
+    L += ["",
+          "// Erros de JavaScript do próprio site não devem derrubar o teste",
+          "Cypress.on('uncaught:exception', () => false)",
+          "",
+          f"describe({_js('WebTestAI — ' + (scope['objetivo'][:60] or 'cenários'))}, () => {{",
+          "  beforeEach(() => {"]
+    if BLOQUEAR_ANUNCIOS:
+        L.append(f"    cy.intercept({{ hostname: /(^|\\.)({hosts})$/ }}, {{ statusCode: 204, body: '' }})  // bloqueia anúncios")
+    L += ["    cy.viewport(1366, 768)", "    cy.visit(URL)", "  })"]
+    for c in plan["cenarios"]:
+        L += ["", f"  it({_js(c['nome'])}, () => {{", f"    // {c.get('fluxo', '')}"]
+        for p in c["passos"]:
+            for line in _cy_step(p, result, massa):
+                L.append("    " + line)
+        L.append("  })")
+    L.append("})")
+    content = "\n".join(L) + "\n"
+    output_path.write_text(content, encoding="utf-8")
+    logger.success(f"Arquivo gerado: {output_path.name} ({len(plan['cenarios'])} testes)")
+    return content
+
+
+def build_tests(framework: str, plan: dict, result: PageScrapeResult, scope: dict, out_dir: Path) -> Path:
+    """Gera os testes no framework escolhido e devolve o caminho do arquivo principal."""
+    from modules.ai_generator import build_robot
+    path = out_dir / FRAMEWORKS[framework]["arquivo"]
+    {"robot": build_robot, "playwright": build_playwright, "cypress": build_cypress}[framework](plan, result, scope, path)
+    return path

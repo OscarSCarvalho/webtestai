@@ -1,9 +1,13 @@
 """
-Módulo 3 — Executor Robot Framework
-Executa o arquivo .robot gerado e salva os relatórios HTML.
+Módulo 3 — Executor
+Valida e executa os testes gerados em Robot Framework, Playwright (pytest) ou Cypress,
+e lê os resultados num formato único para a interface.
 """
 
+import os
 import sys
+import json
+import shutil
 import subprocess
 from pathlib import Path
 
@@ -84,4 +88,146 @@ def execute(robot_file: Path, output_dir: Path, browser: str = "chromium", heade
     else:
         logger.warning(f"Alguns testes falharam (código {result.returncode})")
 
+    return passed
+
+
+# ══════════════════════════════════════════════════════════════════════════════
+# Vários frameworks
+# ══════════════════════════════════════════════════════════════════════════════
+
+CYPRESS_RUNNER = Path(__file__).parent.parent / "cypress_runner"
+
+
+def cypress_installed() -> bool:
+    """Cypress roda a partir de webtestai/cypress_runner (npm install feito uma vez)."""
+    bin_dir = CYPRESS_RUNNER / "node_modules" / ".bin"
+    return shutil.which("npx") is not None and ((bin_dir / "cypress").exists() or (bin_dir / "cypress.cmd").exists())
+
+
+def validate(framework: str, test_file: Path, output_dir: Path) -> bool:
+    """Confere se o arquivo gerado é válido antes de executar."""
+    if framework == "robot":
+        return dry_run(test_file, output_dir)
+    if framework == "playwright":
+        logger.info("Validando testes Playwright (pytest --collect-only)...")
+        r = subprocess.run([sys.executable, "-m", "pytest", test_file.name, "--collect-only", "-q",
+                            "-p", "no:cacheprovider"], cwd=str(output_dir), capture_output=True, text=True)
+        if r.returncode == 0:
+            logger.success("Validação OK")
+            return True
+        logger.error("Arquivo de testes Playwright inválido:")
+        for line in (r.stdout + r.stderr).splitlines()[-15:]:
+            logger.console.print(f"    [red]{line}[/red]")
+        return False
+    if framework == "cypress":
+        node = shutil.which("node")
+        if not node:
+            logger.warning("Node.js não encontrado: arquivo Cypress gerado, mas não validado.")
+            return True
+        r = subprocess.run([node, "--check", str(test_file)], capture_output=True, text=True)
+        if r.returncode == 0:
+            logger.success("Validação OK (sintaxe JavaScript)")
+            return True
+        logger.error(f"Arquivo Cypress inválido: {r.stderr[-400:]}")
+        return False
+    return False
+
+
+def build_run(framework: str, test_file: Path, output_dir: Path, browser: str = "chromium",
+              headed: bool = False, only: list | None = None):
+    """
+    Monta (comando, pasta, variáveis de ambiente) para executar os testes.
+    only = nomes dos cenários a rodar (None = todos). Retorna None se o framework não estiver instalado.
+    """
+    env = {**os.environ, "BROWSER": browser, "HEADLESS": "false" if headed else "true",
+           "PYTHONIOENCODING": "utf-8", "PYTHONUNBUFFERED": "1"}
+    if framework == "robot":
+        cmd = build_command(test_file, output_dir, browser, headed)
+        for name in only or []:
+            cmd[-1:-1] = ["--test", name.replace("[", "[[]")]
+        return cmd, output_dir, env
+    if framework == "playwright":
+        from modules.exporters import slug
+        cmd = [sys.executable, "-m", "pytest", test_file.name, "-v", "-p", "no:cacheprovider",
+               "--junitxml=junit.xml", "-o", "junit_family=xunit2"]
+        if only:
+            cmd += ["-k", " or ".join(f"test_{slug(n)}" for n in only)]
+        return cmd, output_dir, env
+    if framework == "cypress":
+        if not cypress_installed():
+            return None
+        spec = CYPRESS_RUNNER / "cypress" / "e2e" / "cenarios.cy.js"
+        spec.parent.mkdir(parents=True, exist_ok=True)
+        content = test_file.read_text(encoding="utf-8")
+        if only:   # roda só os escolhidos: it(...) dos outros vira it.skip(...)
+            for line in list(content.splitlines()):
+                st = line.strip()
+                if st.startswith("it(") and not any(json.dumps(n, ensure_ascii=False) in st for n in only):
+                    content = content.replace(line, line.replace("it(", "it.skip(", 1))
+        spec.write_text(content, encoding="utf-8")
+        cmd = [shutil.which("npx"), "cypress", "run", "--spec", "cypress/e2e/cenarios.cy.js",
+               "--reporter", "junit",
+               "--reporter-options", f"mochaFile={output_dir / 'junit.xml'},toConsole=false",
+               "--config", f"screenshotsFolder={output_dir / 'screenshots'},video=false"]
+        if headed:
+            cmd.append("--headed")
+        return cmd, CYPRESS_RUNNER, env
+    return None
+
+
+def read_results(output_dir: Path, framework: str) -> list:
+    """Resultados num formato único: [{nome, passou, tempo, mensagem}]."""
+    out = []
+    if framework == "robot":
+        xml = output_dir / "output.xml"
+        if not xml.exists():
+            return out
+        from robot.api import ExecutionResult
+        for t in ExecutionResult(str(xml)).suite.all_tests:
+            out.append({"nome": t.name, "passou": t.passed,
+                        "tempo": round(t.elapsed_time.total_seconds(), 1), "mensagem": t.message})
+        return out
+
+    xml = output_dir / "junit.xml"
+    if not xml.exists():
+        return out
+    import xml.etree.ElementTree as ET
+    names = {}
+    plan_file = output_dir / "plano.json"
+    if plan_file.exists():   # test_login_valido -> "Login Válido"
+        from modules.exporters import slug
+        for c in json.loads(plan_file.read_text(encoding="utf-8")).get("cenarios", []):
+            names[f"test_{slug(c['nome'])}"] = c["nome"]
+    for tc in ET.parse(xml).getroot().iter("testcase"):
+        if tc.find("skipped") is not None:
+            continue
+        fail = tc.find("failure")
+        if fail is None:
+            fail = tc.find("error")
+        raw = tc.get("name", "")
+        nome = names.get(raw, raw.split(" ", 1)[-1] if framework == "cypress" else raw)
+        msg = ""
+        if fail is not None:
+            msg = (fail.get("message") or fail.text or "").strip()
+        out.append({"nome": nome, "passou": fail is None,
+                    "tempo": round(float(tc.get("time") or 0), 1), "mensagem": msg[:500]})
+    return out
+
+
+def execute_any(framework: str, test_file: Path, output_dir: Path, browser: str = "chromium",
+                headed: bool = False) -> bool:
+    """Execução pela linha de comando (main.py)."""
+    if framework == "robot":
+        return execute(test_file, output_dir, browser, headed)
+    run = build_run(framework, test_file, output_dir, browser, headed)
+    if run is None:
+        logger.warning("Cypress não está instalado. Para rodar: cd webtestai/cypress_runner && npm install")
+        logger.info(f"O arquivo gerado está em: {test_file}")
+        return False
+    cmd, cwd, env = run
+    logger.step(5, f"Executando testes ({framework})")
+    result = subprocess.run(cmd, cwd=str(cwd), env=env)
+    passed = result.returncode == 0
+    (logger.success if passed else logger.warning)(
+        "Todos os testes passaram! ✓" if passed else f"Alguns testes falharam (código {result.returncode})")
     return passed

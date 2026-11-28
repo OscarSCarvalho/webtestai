@@ -41,7 +41,7 @@ def print_summary(result: PageScrapeResult, report_dir: Path, passed: bool) -> N
     logger.console.print(f"  Relatórios em: [cyan]{report_dir}[/cyan]")
     logger.console.print(f"    → elements.json")
     logger.console.print(f"    → plano.json  (o que a IA decidiu testar)")
-    logger.console.print(f"    → scenarios.robot")
+    logger.console.print(f"    → scenarios.robot / test_cenarios.py / cenarios.cy.js  (conforme o framework)")
     logger.console.print(f"    → report.html")
     logger.console.print(f"    → log.html")
     logger.console.print()

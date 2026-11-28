@@ -1,0 +1,4 @@
+node_modules/
+cypress/e2e/cenarios.cy.js
+cypress/screenshots/
+cypress/videos/

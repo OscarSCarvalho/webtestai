@@ -1,0 +1,8 @@
+{
+  "name": "webtestai-cypress-runner",
+  "private": true,
+  "description": "Pasta usada pelo WebTestAI para rodar os testes Cypress gerados. Instale uma vez: npm install",
+  "devDependencies": {
+    "cypress": "^13.17.0"
+  }
+}

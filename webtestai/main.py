@@ -15,8 +15,9 @@ sys.path.insert(0, str(Path(__file__).parent))
 from core import logger
 from config.settings import REPORTS_DIR, DEFAULT_BROWSER, HEADLESS
 from modules.scraper      import scrape
-from modules.ai_generator import generate_plan, build_robot, _fallback_template
-from modules.executor     import execute, dry_run
+from modules.ai_generator import generate_plan, build_robot, default_plan, validate_plan
+from modules.exporters    import build_tests, FRAMEWORKS
+from modules.executor     import validate, execute_any
 from core.scope           import load_scope
 from modules.reporter     import save_elements_json, print_summary, open_report
 
@@ -36,6 +37,8 @@ Exemplos:
     )
     parser.add_argument("url", nargs="?", default=None, help="URL (opcional se estiver no escopo.yaml)")
     parser.add_argument("--escopo",     default=None, help="Arquivo YAML com objetivo, fluxos e login (a diretriz da IA)")
+    parser.add_argument("--framework",  default="robot", choices=list(FRAMEWORKS),
+                        help="Framework dos testes gerados (padrão: robot)")
     parser.add_argument("--saida",      default=None, help="Pasta de saída (padrão: reports/dominio_data)")
     parser.add_argument("--so-plano",   action="store_true", help="Gera plano.json e scenarios.robot mas não executa")
     parser.add_argument("--only-scrape",action="store_true", help="Só captura elementos, não executa testes")
@@ -66,6 +69,7 @@ def main(
     escopo=None,
     so_plano=False,
     saida=None,
+    framework="robot",
 ):
     # Modo CLI: lê sys.argv quando chamado sem URL e sem escopo
     if url is None and escopo is None:
@@ -79,6 +83,7 @@ def main(
         escopo      = args.escopo
         so_plano    = args.so_plano
         saida       = args.saida
+        framework   = args.framework
     else:
         browser = browser or DEFAULT_BROWSER
 
@@ -118,34 +123,30 @@ def main(
         print_summary(scrape_result, report_dir, passed=True)
         return
 
-    # ── Módulo 2: Plano (IA) + .robot (código) ───────────────────────────────
-    robot_file = report_dir / "scenarios.robot"
-
+    # ── Módulo 2: Plano (IA) + testes (código) ───────────────────────────────
     if no_ai:
-        _fallback_template(scrape_result, robot_file, scope)
+        import json as _json
+        plan = validate_plan(default_plan(scrape_result), scrape_result, scope)
+        (report_dir / "plano.json").write_text(_json.dumps(plan, ensure_ascii=False, indent=2), encoding="utf-8")
     else:
         plan = generate_plan(scrape_result, scope, report_dir / "plano.json")
-        if not plan["cenarios"]:
-            logger.error("Nenhum cenário válido no plano. Revise o escopo.yaml (fluxos/paginas_extras).")
-            return
-        build_robot(plan, scrape_result, scope, robot_file)
+    if not plan["cenarios"]:
+        logger.error("Nenhum cenário válido no plano. Revise o escopo.yaml (fluxos/paginas_extras).")
+        return
+    logger.info(f"Framework: {FRAMEWORKS[framework]['nome']}")
+    test_file = build_tests(framework, plan, scrape_result, scope, report_dir)
 
     # ── Módulo 3: Validação + Execução ────────────────────────────────────────
-    if not dry_run(robot_file, report_dir):
-        logger.error("Corrija o problema acima antes de executar (veja scenarios.robot).")
+    if not validate(framework, test_file, report_dir):
+        logger.error(f"Corrija o problema acima antes de executar (veja {test_file.name}).")
         return
 
     if so_plano:
-        logger.success(f"Modo --so-plano: revise {report_dir / 'plano.json'} e {robot_file.name}")
+        logger.success(f"Modo --so-plano: revise {report_dir / 'plano.json'} e {test_file.name}")
         logger.elapsed()
         return
 
-    passed = execute(
-        robot_file = robot_file,
-        output_dir = report_dir,
-        browser    = browser,
-        headed     = headed,
-    )
+    passed = execute_any(framework, test_file, report_dir, browser, headed)
 
     # ── Módulo 4: Relatório ───────────────────────────────────────────────────
     print_summary(scrape_result, report_dir, passed)

@@ -1,6 +1,6 @@
 # WebTestAI
 
-Ferramenta de automação de testes web com IA. Você descreve **o que quer testar** num arquivo de escopo. O WebTestAI abre o sistema no browser, faz login se precisar, mapeia os elementos visíveis de cada página (XPath, CSS, id, name, label, formulário), pede ao **Google Gemini** um **plano de cenários** dentro desse escopo e converte o plano em testes **Robot Framework**, que são validados e executados automaticamente.
+Ferramenta de automação de testes web com IA, que gera testes em **Robot Framework, Playwright ou Cypress**. Você descreve **o que quer testar** num arquivo de escopo. O WebTestAI abre o sistema no browser, faz login se precisar, mapeia os elementos visíveis de cada página (XPath, CSS, id, name, label, formulário), pede ao **Google Gemini** um **plano de cenários** dentro desse escopo e converte o plano em testes **Robot Framework**, que são validados e executados automaticamente.
 
 > **Princípio:** a IA decide *o que* testar, dentro do escopo. O código decide *como*: locators, keywords e sintaxe. A IA não escreve seletor e não testa nada fora do escopo.
 
@@ -186,18 +186,46 @@ A forma mais prática de usar o Web Testaí. Na raiz do repositório:
 streamlit run app.py
 ```
 
-Abre no navegador (http://localhost:8501) com 4 passos, no estilo de ferramentas como o TestSprite:
+Abre no navegador (http://localhost:8501), com tema claro ou escuro, e mostra o progresso em 4 passos:
 
 | Passo | O que você faz |
 |-------|----------------|
-| **1. O que testar** | Preenche a URL, o objetivo, os fluxos (um por linha) e, se houver, o usuário e a senha de login. Em *Mais opções*: outras páginas e o que fica fora do escopo |
-| **2. Revisar o plano** | Vê os cenários que a IA criou, marca quais vai rodar, confere os passos e o `.robot`. Fluxos que a IA não conseguiu cobrir aparecem em amarelo, com o motivo |
-| **3. Rodar** | Um clique. O log aparece ao vivo |
-| **4. Resultado** | Total de cenários que passaram e falharam, mensagem de erro, prints das falhas e download do `report.html`, do `log.html` e do escopo (sem a senha) para reutilizar |
+| **1. Escopo** | Preenche a URL, o objetivo, os fluxos (um por linha) e, se houver, o usuário e a senha de login. Em *Mais opções*: outras páginas e o que fica fora do escopo |
+| **2. Plano** | Vê os cenários que a IA criou, marca quais vai rodar, confere os passos e o código gerado. Fluxos que a IA não conseguiu cobrir aparecem em amarelo, com o motivo |
+| **3. Execução** | Um clique. O log aparece ao vivo |
+| **4. Resultado** | Cenários que passaram e falharam, porcentagem de sucesso, mensagem de erro e prints das falhas |
 
-Na barra lateral: chave do Gemini (se não estiver no `.env`), ligar/desligar a IA, navegador, mostrar o navegador ao rodar, máximo de cenários e **carregar um escopo salvo** (`.yaml`), que preenche o formulário inteiro.
+### Botões
 
-> A interface só chama a mesma ferramenta da linha de comando (`webtestai/main.py`). Tudo o que ela gera fica na mesma pasta `webtestai/reports/`.
+| Botão | Onde | O que faz |
+|-------|------|-----------|
+| **Novo teste** | cabeçalho | Limpa o formulário e o plano (os testes já gerados continuam em `webtestai/reports/`) |
+| **Escuro / Claro** | cabeçalho | Alterna o tema |
+| **Salvar testes** | passo 2 | Baixa um `.zip` com o plano, os testes em cada framework gerado, os relatórios e o escopo (sem a senha) |
+| **Apagar testes** | passo 2 | *Apagar este teste* (só a pasta atual) ou *Apagar todos os testes gerados* (limpa `webtestai/reports/`) |
+
+### Frameworks
+
+Escolha na barra lateral, em **Gerar testes em**:
+
+| Framework | Arquivo gerado | Roda pela interface |
+|-----------|----------------|---------------------|
+| **Robot Framework** | `scenarios.robot` (Browser Library) | Sim |
+| **Playwright** | `test_cenarios.py` + `conftest.py` (Python + pytest) | Sim |
+| **Cypress** | `cenarios.cy.js` | Sim, depois de instalar o Cypress uma vez (abaixo) |
+
+O plano da IA não depende de framework: **trocar o framework depois de gerar o plano não chama a IA de novo**, só gera o código no outro formato.
+
+**Instalar o Cypress (uma vez, precisa do Node.js):**
+```bash
+cd webtestai/cypress_runner
+npm install
+```
+Depois reinicie a interface. Sem isso, o arquivo Cypress continua sendo gerado e pode ser baixado.
+
+Na barra lateral também ficam: chave do Gemini (se não estiver no `.env`), ligar/desligar a IA, navegador, mostrar o navegador ao rodar, máximo de cenários e **carregar um escopo salvo** (`.yaml`), que preenche o formulário inteiro.
+
+> A interface só chama a mesma ferramenta da linha de comando (`webtestai/main.py`). Tudo o que ela gera fica em `webtestai/reports/`.
 
 ---
 
@@ -257,6 +285,7 @@ python main.py --escopo webtestai/escopo.yaml --browser firefox --no-report
 | `--browser` | `chromium`, `firefox` ou `webkit` |
 | `--no-report` | Não abre o `report.html` no final |
 | `--saida PASTA` | Grava os arquivos nessa pasta (usado pela interface web) |
+| `--framework` | `robot` (padrão), `playwright` ou `cypress` |
 
 > `python main.py` na raiz encaminha para `webtestai/main.py`. Os dois aceitam as mesmas opções.
 
@@ -471,9 +500,11 @@ webtestai/                       ← raiz do repositório
     ├── modules/
     │   ├── scraper.py           ← login automático + mapeamento multi-página
     │   ├── ai_generator.py      ← plano (IA) → validação → .robot (código)
+    │   ├── exporters.py         ← mesmo plano → Playwright (pytest) e Cypress
     │   ├── executor.py          ← dry-run + execução Robot Framework
     │   └── reporter.py          ← JSON de elementos, resumo e relatório
     │
+    ├── cypress_runner/          ← pasta para rodar Cypress (npm install uma vez)
     └── reports/                 ← saídas (ignorado pelo git)
 ```
 
@@ -559,6 +590,8 @@ O browser do Robot Framework não foi instalado. Rode `rfbrowser init`.
 | Google Gemini Flash (3.5 por padrão) | — | Planejamento dos cenários (REST API, JSON com schema) |
 | Rich | 13.7+ | Saída colorida no terminal |
 | Streamlit | 1.40+ | Interface web |
+| pytest | 8.0+ | Execução dos testes Playwright gerados |
+| Cypress | 13+ (opcional) | Execução dos testes Cypress gerados |
 
 ---
 
