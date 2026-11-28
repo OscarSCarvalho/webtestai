@@ -76,6 +76,8 @@ REGRAS:
 7. Todo cenário termina com pelo menos 1 verificação (verificar_*) que prove o resultado esperado.
 8. Formulários: use os campos do mesmo "form" e o botão com "submit": true desse form.
    Para valores, use as variáveis da massa de dados (ex: "${EMAIL}") quando o campo combinar.
+   TELA DE LOGIN: credenciais válidas são ${LOGIN} e ${SENHA}. Se o fluxo citar outro usuário
+   (ex: "usuário locked_out_user"), use esse usuário literal com a senha ${SENHA}.
    Para cenário negativo, use valores inválidos literais (ex: "email-invalido") ou deixe vazio.
 9. Em verificar_texto use só textos que com certeza aparecem (de preferência os do escopo
    ou textos de elementos mapeados). Se não souber a mensagem exata, use verificar_url ou
@@ -89,6 +91,7 @@ REGRAS:
 11. Para conferir o estado de campos use verificar_valor (valor vazio = campo limpo, ex:
    depois de um botão "Limpar/Refresh") e verificar_marcado / verificar_desmarcado para
    checkbox e radio.
+   Escreva o valor SEM aspas em volta (certo: Senha inválida).
 10. Nomes de cenários em português, curtos e únicos. Tags: smoke, navegacao, funcional, formulario, negativo.
 """
 
@@ -234,6 +237,12 @@ def validate_plan(plan: dict, result: PageScrapeResult, scope: dict) -> dict:
     É aqui que a "IA perdida" é barrada antes de virar teste quebrado.
     """
     valid, nao_cobertos = [], list(plan.get("nao_cobertos", []))
+    quotes = "\"'“”‘’«»"
+    for c in plan.get("cenarios", []):
+        for p in c.get("passos", []):
+            v = p.get("valor")
+            if isinstance(v, str) and len(v) >= 2 and v[0] in quotes and v[-1] in quotes:
+                p["valor"] = v[1:-1].strip()   # IA copiou as aspas do fluxo
     names = set()
     for c in plan.get("cenarios", [])[: scope["max_cenarios"]]:
         problems = []

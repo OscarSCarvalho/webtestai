@@ -168,7 +168,7 @@ massa_de_dados:
 | `login.usuario_campo` / `senha_campo` / `botao_entrar` | não | Seletores (formato Playwright, ex: `#user-name`), só se a detecção automática falhar |
 | `paginas_extras` | não | Outras páginas para mapear (acessadas depois do login) |
 | `max_cenarios` | não | Limite de cenários (padrão: 8) |
-| `massa_de_dados` | não | Dados para formulários. Viram `${NOME}`, `${EMAIL}` etc. no `.robot`. Valores omitidos usam o padrão do `core/scope.py` |
+| `massa_de_dados` | não | Dados para formulários. Com `login` no escopo, `${LOGIN}` e `${SENHA}` passam a ser o usuário e a senha do login (a não ser que você defina `login`/`senha` aqui). Viram `${NOME}`, `${EMAIL}` etc. no `.robot`. Valores omitidos usam o padrão do `core/scope.py` |
 
 ### Dicas para escrever bons fluxos
 

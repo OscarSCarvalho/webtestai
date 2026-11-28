@@ -53,6 +53,15 @@ def load_scope(path: Optional[str], url: Optional[str] = None) -> dict:
         "max_cenarios":   int(data.get("max_cenarios") or 8),
         "massa_de_dados": {**DEFAULT_MASSA, **{str(k).lower(): str(v) for k, v in (data.get("massa_de_dados") or {}).items()}},
     }
+    # Com login no escopo, ${LOGIN} e ${SENHA} da massa passam a ser as credenciais
+    # do escopo (antes a IA usava oscar.carvalho/Teste@1234 no login e nunca entrava).
+    massa_user = {str(k).lower() for k in (data.get("massa_de_dados") or {})}
+    if scope["login"]:
+        if "login" not in massa_user and scope["login"].get("usuario"):
+            scope["massa_de_dados"]["login"] = str(scope["login"]["usuario"])
+        if "senha" not in massa_user and scope["login"].get("senha"):
+            scope["massa_de_dados"]["senha"] = str(scope["login"]["senha"])
+
     if not scope["url"]:
         raise ValueError("Informe a URL (na linha de comando ou no campo 'url' do escopo.yaml)")
     return scope
