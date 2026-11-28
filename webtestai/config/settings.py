@@ -25,6 +25,17 @@ HEADLESS: bool        = os.getenv("HEADLESS", "true").lower() == "true"
 PAGE_TIMEOUT: int     = int(os.getenv("PAGE_TIMEOUT", "30"))
 SCRAPE_IDLE_WAIT: int = int(os.getenv("SCRAPE_IDLE_WAIT", "3"))  # segundos esperando a página "acalmar" no mapeamento
 
+# ── Anúncios ─────────────────────────────────────────
+# Bloqueia domínios de anúncio no mapeamento e na execução (anúncio de tela cheia
+# do Google, o "#google_vignette", cobria a página e quebrava o clique).
+BLOQUEAR_ANUNCIOS: bool = os.getenv("BLOQUEAR_ANUNCIOS", "true").lower() == "true"
+AD_HOSTS = [
+    "googlesyndication.com", "doubleclick.net", "googleadservices.com", "adservice.google.com",
+    "googletagservices.com", "fundingchoicesmessages.google.com", "google-analytics.com",
+    "amazon-adsystem.com", "adnxs.com", "taboola.com", "outbrain.com", "criteo.com",
+    "criteo.net", "pubmatic.com", "rubiconproject.com", "media.net", "moatads.com",
+]
+
 # ── Scraper ──────────────────────────────────────────
 MAX_ELEMENTS_PER_TYPE: int = int(os.getenv("MAX_ELEMENTS_PER_TYPE", "40"))
 

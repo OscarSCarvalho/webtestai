@@ -12,7 +12,7 @@ from typing import Optional
 sys.path.insert(0, str(Path(__file__).parent.parent))
 from core.models import WebElement, PageScrapeResult, Priority, ElementType
 from core import logger
-from config.settings import MAX_ELEMENTS_PER_TYPE, HEADLESS, PAGE_TIMEOUT, DEFAULT_BROWSER, SCRAPE_IDLE_WAIT
+from config.settings import MAX_ELEMENTS_PER_TYPE, HEADLESS, PAGE_TIMEOUT, DEFAULT_BROWSER, SCRAPE_IDLE_WAIT, BLOQUEAR_ANUNCIOS, AD_HOSTS
 
 
 # ── JavaScript de extração completa ──────────────────────────────────────────
@@ -20,9 +20,10 @@ from config.settings import MAX_ELEMENTS_PER_TYPE, HEADLESS, PAGE_TIMEOUT, DEFAU
 # Executado diretamente no contexto do browser após renderização completa.
 # Detecta qualquer elemento interativo independente do tag HTML.
 
-_JS_EXTRACT = """
+_JS_EXTRACT = r"""
 () => {
-    const INTERACTIVE_TAGS = new Set(['a', 'button', 'input', 'select', 'textarea', 'details', 'summary', 'label']);
+    // <label> NÃO entra: é rótulo, não alvo. O texto dele vai no campo "label" do input.
+    const INTERACTIVE_TAGS = new Set(['a', 'button', 'input', 'select', 'textarea', 'details', 'summary']);
     const INTERACTIVE_ROLES = new Set([
         'button', 'link', 'menuitem', 'menuitemcheckbox', 'menuitemradio',
         'tab', 'option', 'checkbox', 'radio', 'switch', 'combobox',
@@ -30,20 +31,47 @@ _JS_EXTRACT = """
         'treeitem', 'row', 'gridcell', 'columnheader', 'rowheader'
     ]);
 
+    // Seletor CSS ÚNICO na página: testa candidatos estáveis e fica com o primeiro
+    // que encontra exatamente 1 elemento. Se nenhum servir, monta o caminho na árvore.
+    function cssEsc(v) { return String(v).replace(/\\/g, '\\\\').replace(/"/g, '\\"'); }
+    function isUnique(sel, el) {
+        try { const r = document.querySelectorAll(sel); return r.length === 1 && r[0] === el; }
+        catch (e) { return false; }
+    }
     function getCssSelector(el) {
-        if (el.id) return '#' + el.id;
-        const testId = el.getAttribute('data-testid');
-        if (testId) return '[data-testid="' + testId + '"]';
-        const ariaLabel = el.getAttribute('aria-label');
-        if (ariaLabel && ariaLabel.length < 60) return '[aria-label="' + ariaLabel + '"]';
-        // name vem antes de classes: input[name="email"] é muito mais específico que input.form-control
+        const tag = el.tagName.toLowerCase();
+        const type = (el.getAttribute('type') || '').toLowerCase();
+        const cands = [];
+        if (el.id) cands.push('#' + CSS.escape(el.id));
+        for (const a of ['data-testid', 'data-test', 'data-cy', 'data-qa'])
+            if (el.getAttribute(a)) cands.push(`[${a}="${cssEsc(el.getAttribute(a))}"]`);
         const name = el.getAttribute('name');
-        if (name) return el.tagName.toLowerCase() + '[name="' + name + '"]';
+        const value = el.getAttribute('value');
+        if (name && value && (type === 'radio' || type === 'checkbox'))
+            cands.push(`${tag}[name="${cssEsc(name)}"][value="${cssEsc(value)}"]`);
+        if (name) cands.push(`${tag}[name="${cssEsc(name)}"]`);
+        for (const a of ['placeholder', 'ng-model', 'formcontrolname', 'v-model', 'aria-label', 'title', 'alt'])
+            if (el.getAttribute(a)) cands.push(`${tag}[${a}="${cssEsc(el.getAttribute(a))}"]`);
+        if (value && (type === 'radio' || type === 'checkbox' || type === 'submit' || type === 'button'))
+            cands.push(`${tag}[type="${type}"][value="${cssEsc(value)}"]`);
+        if (type && !['text', 'hidden'].includes(type)) cands.push(`${tag}[type="${type}"]`);
+        if (tag === 'a' && el.getAttribute('href') && el.getAttribute('href').length < 120)
+            cands.push(`a[href="${cssEsc(el.getAttribute('href'))}"]`);
         const classes = Array.from(el.classList).filter(c =>
-            !c.match(/^(js-|ng-|v-|_[a-z0-9]{6}|ember|svelte-|css-|sc-)/)
-        ).slice(0, 2);
-        if (classes.length) return el.tagName.toLowerCase() + '.' + classes.join('.');
-        return el.tagName.toLowerCase();
+            !c.match(/^(js-|ng-|v-|_[a-z0-9]{6}|ember|svelte-|css-|sc-)/)).slice(0, 3);
+        if (classes.length) cands.push(tag + '.' + classes.map(c => CSS.escape(c)).join('.'));
+        for (const c of cands) if (isUnique(c, el)) return { css: c, kind: 'attr' };
+        // Caminho na árvore (sempre único, mas quebra se o layout mudar)
+        const parts = [];
+        let cur = el;
+        while (cur && cur.nodeType === 1 && cur !== document.body) {
+            if (cur.id) { parts.unshift('#' + CSS.escape(cur.id)); break; }
+            const t = cur.tagName.toLowerCase();
+            const sibs = Array.from(cur.parentElement ? cur.parentElement.children : []).filter(x => x.tagName === cur.tagName);
+            parts.unshift(sibs.length > 1 ? `${t}:nth-of-type(${sibs.indexOf(cur) + 1})` : t);
+            cur = cur.parentElement;
+        }
+        return { css: parts.join(' > '), kind: 'path' };
     }
 
     function getXPath(el) {
@@ -82,6 +110,7 @@ _JS_EXTRACT = """
         const tag  = tn.toLowerCase();
         const role = (el.getAttribute('role') || '').toLowerCase();
 
+        if (tag === 'label') return false;
         if (INTERACTIVE_TAGS.has(tag)) return true;
         if (role && INTERACTIVE_ROLES.has(role)) return true;
         if (el.hasAttribute('onclick')) return true;
@@ -147,16 +176,28 @@ _JS_EXTRACT = """
         return 'low';
     }
 
+    // Texto que descreve o campo. Muitos sites (Angular, Bootstrap) não ligam o
+    // <label> ao <input>, então procura também ao lado e no grupo do formulário.
     function getLabel(el) {
+        const clean = t => (t || '').replace(/\s+/g, ' ').replace(/\*/g, '').trim().substring(0, 60) || null;
         try {
-            if (el.labels && el.labels.length) return el.labels[0].innerText.trim().substring(0, 60) || null;
+            if (el.labels && el.labels.length) return clean(el.labels[0].innerText);
             const lb = el.getAttribute('aria-labelledby');
-            if (lb) {
-                const ref = document.getElementById(lb.split(' ')[0]);
-                if (ref) return ref.innerText.trim().substring(0, 60) || null;
-            }
+            if (lb) { const ref = document.getElementById(lb.split(' ')[0]); if (ref) return clean(ref.innerText); }
             const wrap = el.closest('label');
-            if (wrap) return wrap.innerText.trim().substring(0, 60) || null;
+            if (wrap) return clean(wrap.innerText);
+            const type = (el.getAttribute('type') || '').toLowerCase();
+            if (type === 'checkbox' || type === 'radio') {
+                const nxt = el.nextElementSibling;
+                if (nxt && nxt.tagName === 'LABEL') return clean(nxt.innerText);
+                if (el.nextSibling && el.nextSibling.nodeType === 3 && el.nextSibling.textContent.trim())
+                    return clean(el.nextSibling.textContent);
+            }
+            const group = el.closest('.form-group, .form-row, .field, .mb-3, .row');
+            if (group) {
+                const l = group.querySelector('label, .control-label, .form-label');
+                if (l && !l.contains(el)) return clean(l.innerText);
+            }
         } catch(e) {}
         return null;
     }
@@ -192,12 +233,13 @@ _JS_EXTRACT = """
         const rawText  = (el.innerText || el.textContent || '').trim().substring(0, 80);
         const role     = el.getAttribute('role') || null;
 
-        // <label> já é representado pelo campo dele; não manda duplicado para a IA
-        if (tag === 'label' && el.control) return;
+        if (tag === 'label') return;
 
-        const key = tag + '|' + (id || '') + '|' + (testId || '') + '|' + (el.getAttribute('name') || '') + '|' + (getFormId(el) || '') + '|' + (ariaLbl || rawText).substring(0, 30);
-        if (seenKeys.has(key)) return;
-        seenKeys.add(key);
+        // Chave = seletor único. Antes era tag+texto, e campos sem texto e sem id
+        // (Sobrenome, E-mail, Telefone...) eram descartados como "duplicados".
+        const sel = getCssSelector(el);
+        if (seenKeys.has(sel.css)) return;
+        seenKeys.add(sel.css);
 
         const context     = getContext(el);
         const roleNorm    = (role || '').toLowerCase();
@@ -215,7 +257,8 @@ _JS_EXTRACT = """
             href:          (tag === 'a' ? el.getAttribute('href') : null),
             aria_label:    ariaLbl,
             data_testid:   testId,
-            css_selector:  getCssSelector(el),
+            css_selector:  sel.css,
+            css_kind:      sel.kind,
             xpath:         getXPath(el),
             has_onclick:   el.hasAttribute('onclick') || el.hasAttribute('ng-click') || el.hasAttribute('@click'),
             target:        el.getAttribute('target') || null,
@@ -342,6 +385,19 @@ def scrape(
         browser = getattr(p, _browser).launch(headless=_headless)
         page    = browser.new_page(viewport={"width": 1366, "height": 768})
 
+        if BLOQUEAR_ANUNCIOS:
+            from urllib.parse import urlparse as _up
+            blocked = {"n": 0}
+
+            def _block_ads(route):
+                host = _up(route.request.url).hostname or ""
+                if any(host == h or host.endswith("." + h) for h in AD_HOSTS):
+                    blocked["n"] += 1
+                    return route.abort()
+                return route.continue_()
+
+            page.route("**/*", _block_ads)
+
         def capture(target_url: str):
             _goto(page, target_url)
             try:
@@ -370,6 +426,8 @@ def scrape(
         for extra in extra_pages or []:
             capture(extra)
 
+        if BLOQUEAR_ANUNCIOS and blocked["n"]:
+            logger.info(f"Anúncios bloqueados no mapeamento: {blocked['n']} requisição(ões)")
         browser.close()
 
     # ── Conversão para WebElement ─────────────────────────────────────────────
@@ -411,6 +469,7 @@ def scrape(
                 href          = raw.get("href"),
                 aria_label    = raw.get("aria_label"),
                 css_selector  = raw.get("css_selector", ""),
+                css_kind      = raw.get("css_kind", "attr"),
                 xpath         = raw.get("xpath", ""),
                 priority      = raw.get("priority", Priority.MEDIUM),
                 role          = raw.get("role"),

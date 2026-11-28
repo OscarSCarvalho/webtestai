@@ -64,6 +64,7 @@ class WebElement:
     in_dialog:     bool = False
     page:          str = ""                # URL da página onde o elemento foi capturado
     is_submit:     bool = False            # botão de envio do formulário
+    css_kind:      str = "attr"            # "attr" = seletor único por atributo | "path" = caminho na árvore
 
     def to_dict(self) -> dict:
         return asdict(self)
@@ -72,27 +73,23 @@ class WebElement:
         """
         Retorna o locator mais estável disponível (formato Browser Library).
         Quem escolhe o locator é o CÓDIGO, não a IA — assim ela não inventa seletor.
+        O css_selector já vem do scraper testado como ÚNICO na página.
         """
         def q(v: str) -> str:
             return v.replace('"', '\\"')
 
         if self.id and not self.id[0].isdigit() and " " not in self.id:
             return f"id={self.id}"
-        if self.data_testid:
-            return f'css=[data-testid="{q(self.data_testid)}"]'
-        if self.name and self.tag in ("input", "select", "textarea", "button"):
-            return f'css={self.tag}[name="{q(self.name)}"]:visible >> nth=0'
-        if self.aria_label:
-            return f'css=[aria-label="{q(self.aria_label)}"]:visible >> nth=0'
+        if self.css_selector and self.css_kind == "attr":
+            return f"css={self.css_selector}"
         name = (self.text or "").strip()
         if name and len(name) < 60 and "\n" not in name:
             if self.element_type == "link" or self.role == "link":
                 return f'role=link[name="{q(name)}"] >> nth=0'
             if self.element_type == "button" or self.role == "button":
                 return f'role=button[name="{q(name)}"] >> nth=0'
-            return f'xpath=(//{self.tag}[normalize-space()="{q(name)}"])[1]'
-        if self.css_selector and self.css_selector not in ("a", "button", "input", "div", "span", "li", "nav", "select", "textarea"):
-            return f"css={self.css_selector}:visible >> nth=0"
+        if self.css_selector:
+            return f"css={self.css_selector}"
         return f"xpath=({self.xpath})[1]"
 
     def for_ai(self) -> dict:

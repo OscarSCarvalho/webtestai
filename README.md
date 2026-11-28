@@ -304,6 +304,8 @@ Você pode **editar o `plano.json`** e regenerar o `.robot`, ou ajustar o escopo
 | `abrir_nova_aba` | elemento | `Abrir E Validar Nova Aba` |
 | `verificar_visivel` | elemento | `Wait For Elements State ... visible` |
 | `verificar_texto` | valor | `Get Text css=body *= valor` |
+| `verificar_valor` | elemento + valor (vazio = campo limpo) | `Get Text ... == valor` |
+| `verificar_marcado` / `verificar_desmarcado` | elemento | `Get Checkbox State ... == checked/unchecked` |
 | `verificar_url` | valor | `Get Url *= valor` |
 | `verificar_titulo` | valor | `Get Title *= valor` |
 
@@ -359,27 +361,25 @@ Itens de navbar e rodapé que se repetem em várias páginas são enviados uma v
 
 ## Estratégia de locators
 
-Quem escolhe o locator é o código (`WebElement.best_locator()` em `core/models.py`), nesta ordem:
+O scraper testa candidatos **dentro do navegador** e fica com o primeiro seletor que encontra **exatamente 1 elemento** na página:
 
 ```
-1. id            → id=login-button
-2. data-testid   → css=[data-testid="add-to-cart"]
-3. name          → css=input[name="email"]:visible >> nth=0
-4. aria-label    → css=[aria-label="Fechar menu"]:visible >> nth=0
-5. role + texto  → role=button[name="Entrar"] >> nth=0  /  role=link[name="Home"] >> nth=0
-6. texto exato   → xpath=(//span[normalize-space()="Produtos"])[1]
-7. classe CSS    → css=button.btn-primary:visible >> nth=0
-8. xpath         → xpath=(//div)[1]
+1. id                     → #login-button
+2. data-testid / data-cy  → [data-testid="add-to-cart"]
+3. name + value (rádio)   → input[name="radiooptions"][value="Male"]
+4. name                   → input[name="email"]
+5. placeholder            → input[placeholder="First Name"]
+6. ng-model / formcontrolname / v-model → input[ng-model="Phone"]
+7. aria-label / title / alt
+8. type (se único)        → input[type="email"]
+9. href (links)           → a[href="WebTable.html"]
+10. classes               → button.btn.btn-primary
+11. caminho na árvore     → form > div:nth-of-type(3) > input   (último recurso)
 ```
 
-`:visible` e `>> nth=0` evitam *strict mode violation* quando o mesmo seletor aparece mais de uma vez.
+No `.robot` vira `id=...`, `css=...` ou, para links e botões sem atributo único, `role=link[name="..."]`.
 
-No `.robot`, cada locator vira uma variável com o uid e um comentário:
-
-```robot
-${E1}    id=user-name                                  # Username
-${E3}    role=button[name="Login"] >> nth=0            # Login
-```
+O rótulo de cada campo é descoberto mesmo quando o site não liga o `<label>` ao `<input>` (comum em Angular/Bootstrap): o scraper procura o rótulo ao lado (checkbox/rádio) e no grupo do formulário (`.form-group`). Rótulos não viram elementos próprios, para a IA não tentar digitar neles.
 
 ---
 
@@ -411,6 +411,8 @@ reports/www_saucedemo_com_20261128_131500/
 | `HEADLESS` | `true` | `true` = sem janela |
 | `PAGE_TIMEOUT` | `30` | Segundos para carregar cada página no mapeamento |
 | `MAX_ELEMENTS_PER_TYPE` | `40` | Máximo de elementos por tipo, por página |
+| `SCRAPE_IDLE_WAIT` | `3` | Segundos esperando a página "acalmar" no mapeamento. Aumente se vierem poucos elementos |
+| `BLOQUEAR_ANUNCIOS` | `true` | Bloqueia domínios de anúncio (Google Ads, DoubleClick, Taboola...) no mapeamento e na execução (Chromium) |
 
 O limite de tokens (`AI_MAX_TOKENS`) fica em `config/settings.py`.
 
@@ -489,6 +491,12 @@ A IA citou um elemento que não existe. Isso é esperado: o validador barrou o c
 
 ### "Dry-run encontrou erros no .robot gerado"
 O `.robot` tem erro de sintaxe ou keyword. O erro aparece no terminal e o arquivo fica na pasta do relatório. Abra uma issue com o `plano.json`.
+
+### URL termina com `#google_vignette`
+Um anúncio de tela cheia do Google cobriu a página. Confira se `BLOQUEAR_ANUNCIOS=true` e se o navegador é `chromium` (o bloqueio na execução usa um recurso do Chromium).
+
+### `Element is not an <input>` ou `Not a checkbox`
+O teste tentou digitar ou marcar algo que não é campo. Desde a versão com seletor único isso não deve ocorrer; se ocorrer, rode `--only-scrape`, abra o `elements.json` e veja o `css_selector` do elemento.
 
 ### Teste falha em `verificar_texto`
 A mensagem real é diferente da que a IA supôs. Escreva o texto exato no fluxo do escopo ou edite o `plano.json`.

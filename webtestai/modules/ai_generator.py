@@ -21,7 +21,7 @@ import requests
 sys.path.insert(0, str(Path(__file__).parent.parent))
 from core.models import PageScrapeResult
 from core import logger
-from config.settings import GEMINI_API_KEY, AI_MODEL, AI_MAX_TOKENS, AI_TEMPERATURE
+from config.settings import GEMINI_API_KEY, AI_MODEL, AI_MAX_TOKENS, AI_TEMPERATURE, BLOQUEAR_ANUNCIOS, AD_HOSTS
 
 GEMINI_API_URL = (
     "https://generativelanguage.googleapis.com/v1beta/models/"
@@ -42,11 +42,15 @@ ACOES = {
     "abrir_nova_aba":    "elemento (link que abre nova aba) — valida e volta",
     "verificar_visivel": "elemento",
     "verificar_texto":   "valor = texto que deve aparecer na página",
+    "verificar_valor":   "elemento + valor = conteúdo que o campo deve ter (valor vazio = campo limpo)",
+    "verificar_marcado": "elemento (checkbox/radio) que deve estar marcado",
+    "verificar_desmarcado": "elemento (checkbox/radio) que deve estar desmarcado",
     "verificar_url":     "valor = trecho que a URL deve conter",
     "verificar_titulo":  "valor = trecho que o título deve conter",
 }
 ACOES_COM_ELEMENTO = {"clicar", "preencher", "selecionar", "marcar", "desmarcar",
-                      "passar_mouse", "abrir_nova_aba", "verificar_visivel"}
+                      "passar_mouse", "abrir_nova_aba", "verificar_visivel",
+                      "verificar_valor", "verificar_marcado", "verificar_desmarcado"}
 ACOES_COM_VALOR = {"abrir", "preencher", "selecionar", "pressionar",
                    "verificar_texto", "verificar_url", "verificar_titulo"}
 
@@ -76,6 +80,13 @@ REGRAS:
 9. Em verificar_texto use só textos que com certeza aparecem (de preferência os do escopo
    ou textos de elementos mapeados). Se não souber a mensagem exata, use verificar_url ou
    verificar_visivel.
+   CENÁRIO NEGATIVO (campo inválido ou vazio): o balão de validação do PRÓPRIO NAVEGADOR
+   ("Preencha este campo", "Inclua um @") NÃO é texto da página. A não ser que o escopo dê a
+   mensagem exata, verifique que a página NÃO avançou: verificar_url com o caminho da página
+   atual (ex: "Register") e/ou verificar_visivel do botão de envio.
+11. Para conferir o estado de campos use verificar_valor (valor vazio = campo limpo, ex:
+   depois de um botão "Limpar/Refresh") e verificar_marcado / verificar_desmarcado para
+   checkbox e radio.
 10. Nomes de cenários em português, curtos e únicos. Tags: smoke, navegacao, funcional, formulario, negativo.
 """
 
@@ -297,7 +308,7 @@ def _rf(value: str) -> str:
 def _step_to_robot(p: dict, result: PageScrapeResult) -> list:
     a = p["acao"]
     loc = f"${{{p['elemento']}}}" if p.get("elemento") else None
-    val = _rf(p.get("valor", "")) if a != "preencher" or p.get("valor") else "${EMPTY}"
+    val = _rf(p.get("valor", "")) if p.get("valor") else "${EMPTY}"
 
     if a == "abrir":
         target = p["valor"]
@@ -316,6 +327,11 @@ def _step_to_robot(p: dict, result: PageScrapeResult) -> list:
     if a == "abrir_nova_aba":   return [f"Abrir E Validar Nova Aba{SEP}{loc}"]
     if a == "verificar_visivel": return [f"Wait For Elements State{SEP}{loc}{SEP}visible{SEP}timeout=10s"]
     if a == "verificar_texto":  return [f"Get Text{SEP}css=body{SEP}*={SEP}{val}"]
+    if a == "verificar_valor":
+        v = _rf(p["valor"]) if p.get("valor") else "${EMPTY}"
+        return [f"Get Text{SEP}{loc}{SEP}=={SEP}{v}"]
+    if a == "verificar_marcado":    return [f"Get Checkbox State{SEP}{loc}{SEP}=={SEP}checked"]
+    if a == "verificar_desmarcado": return [f"Get Checkbox State{SEP}{loc}{SEP}=={SEP}unchecked"]
     if a == "verificar_url":    return [f"Get Url{SEP}*={SEP}{val}"]
     if a == "verificar_titulo": return [f"Get Title{SEP}*={SEP}{val}"]
     raise ValueError(f"Ação desconhecida: {a}")
@@ -342,7 +358,10 @@ def build_robot(plan: dict, result: PageScrapeResult, scope: dict, output_path: 
          f"${{URL}}{SEP}{result.url}",
          f"${{BROWSER}}{SEP}chromium",
          f"${{HEADLESS}}{SEP}True",
-         f"${{CHANNEL}}{SEP}${{EMPTY}}"]
+         f"${{CHANNEL}}{SEP}${{EMPTY}}",
+         f"${{BLOQUEAR_ANUNCIOS}}{SEP}{BLOQUEAR_ANUNCIOS}",
+         # Chromium: domínios de anúncio "não existem" (evita anúncio de tela cheia no meio do teste)
+         f"${{REGRAS_ANUNCIOS}}{SEP}" + ", ".join(f"MAP *.{h} ~NOTFOUND, MAP {h} ~NOTFOUND" for h in AD_HOSTS)]
     for k, v in scope["massa_de_dados"].items():
         L.append(f"${{{k.upper()}}}{SEP}{_rf(v)}")
     if result.login:
@@ -371,7 +390,11 @@ def build_robot(plan: dict, result: PageScrapeResult, scope: dict, output_path: 
 
     L += ["*** Keywords ***",
           "Abrir Navegador",
-          f"{SEP}New Browser{SEP}${{BROWSER}}{SEP}headless=${{HEADLESS}}",
+          f"{SEP}IF{SEP}'${{BROWSER}}' == 'chromium' and ${{BLOQUEAR_ANUNCIOS}}",
+          f"{SEP}{SEP}New Browser{SEP}${{BROWSER}}{SEP}headless=${{HEADLESS}}{SEP}args=[\"--host-resolver-rules=${{REGRAS_ANUNCIOS}}\"]",
+          f"{SEP}ELSE",
+          f"{SEP}{SEP}New Browser{SEP}${{BROWSER}}{SEP}headless=${{HEADLESS}}",
+          f"{SEP}END",
           f"{SEP}New Context{SEP}viewport={{'width': 1366, 'height': 768}}",
           f"{SEP}New Page{SEP}${{URL}}",
           f"{SEP}Wait For Load State{SEP}load{SEP}timeout=30s",
