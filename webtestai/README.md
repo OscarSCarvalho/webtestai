@@ -52,9 +52,10 @@ python main.py https://seusite.com                # sem escopo = só smoke test
 | `modules/exporters.py` | `build_playwright()`, `build_cypress()`, `build_tests(framework, ...)` |
 | `modules/executor.py` | `validate()`, `build_run()`, `read_results()` para os 3 frameworks |
 | `modules/reporter.py` | `save_elements_json()`, `print_summary()`, `open_report()` |
+| `modules/report_html.py` | `build_report(pasta, framework)` → `relatorio.html` (mesmo formato nos 3 frameworks) |
 | `core/scope.py` | `load_scope(path, url)` |
 | `core/models.py` | `WebElement`, `PageScrapeResult` |
 
 ## Saídas (`reports/dominio_AAAAMMDD_HHMMSS/`)
 
-`elements.json` · `plano.json` · `scenarios.robot` · `report.html` · `log.html` · `output.xml`
+`escopo.yaml`, `elements.json`, `plano.json`, testes do framework, `relatorio.html`, `execucao.log` e, no Robot, `report.html`, `log.html` e `output.xml`

@@ -441,13 +441,28 @@ Cada execução cria uma pasta em `webtestai/reports/` com o nome `dominio_AAAAM
 
 ```
 reports/www_saucedemo_com_20261128_131500/
-├── elements.json     ← elementos mapeados de todas as páginas (com uid)
-├── plano.json        ← o que a IA decidiu testar + fluxos não cobertos
-├── scenarios.robot   ← testes gerados a partir do plano
-├── report.html       ← relatório visual (verde = passou, vermelho = falhou)
-├── log.html          ← passo a passo de cada teste, com screenshot nas falhas
-└── output.xml        ← saída XML do Robot Framework
+├── escopo.yaml        ← o que foi pedido (usado para trocar de framework)
+├── elements.json      ← elementos mapeados de todas as páginas (com uid)
+├── plano.json         ← o que a IA decidiu testar + fluxos não cobertos
+├── scenarios.robot    ← testes Robot Framework        ┐
+├── test_cenarios.py   ← testes Playwright (+ conftest) ├ conforme o(s) framework(s) gerado(s)
+├── cenarios.cy.js     ← testes Cypress                ┘
+├── relatorio.html     ← RELATÓRIO DO WEB TESTAÍ (todos os frameworks)
+├── execucao.log       ← tudo o que apareceu no terminal durante a execução
+├── report.html        ← relatório nativo do Robot (só Robot)
+└── log.html           ← log passo a passo do Robot (só Robot)
 ```
+
+### relatorio.html
+
+O mesmo formato para Robot, Playwright e Cypress, num único arquivo que abre em qualquer navegador e pode ser enviado por e-mail:
+
+- placar: cenários, passaram, falharam e % de sucesso;
+- cada cenário com status, tempo, fluxo do escopo e passos em português ("preencher \"Usuário\" → oscar");
+- falhas primeiro e já abertas, com a mensagem de erro e o **print da tela embutido**;
+- fluxos que o plano não cobriu.
+
+Na interface, os botões **Relatório** e **Log da execução** aparecem no resultado de qualquer framework; no Robot aparecem também **Relatório Robot** e **Log Robot**.
 
 ---
 

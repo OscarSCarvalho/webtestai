@@ -42,8 +42,9 @@ def print_summary(result: PageScrapeResult, report_dir: Path, passed: bool) -> N
     logger.console.print(f"    → elements.json")
     logger.console.print(f"    → plano.json  (o que a IA decidiu testar)")
     logger.console.print(f"    → scenarios.robot / test_cenarios.py / cenarios.cy.js  (conforme o framework)")
-    logger.console.print(f"    → report.html")
-    logger.console.print(f"    → log.html")
+    logger.console.print(f"    → relatorio.html  (relatório do Web Testaí)")
+    logger.console.print(f"    → execucao.log    (log da execução)")
+    logger.console.print(f"    → report.html / log.html  (só Robot Framework)")
     logger.console.print()
 
     status = "[bold green]PASSOU ✓[/bold green]" if passed else "[bold yellow]COM FALHAS ⚠[/bold yellow]"
@@ -52,8 +53,10 @@ def print_summary(result: PageScrapeResult, report_dir: Path, passed: bool) -> N
 
 
 def open_report(report_dir: Path) -> None:
-    """Tenta abrir o report.html no browser padrão do sistema."""
-    report_html = report_dir / "report.html"
+    """Abre o relatorio.html (ou o report.html do Robot) no browser padrão do sistema."""
+    report_html = report_dir / "relatorio.html"
+    if not report_html.exists():
+        report_html = report_dir / "report.html"
     if report_html.exists():
         logger.info("Abrindo relatório no browser...")
         webbrowser.open(report_html.as_uri())

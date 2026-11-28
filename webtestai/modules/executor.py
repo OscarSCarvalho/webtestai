@@ -225,9 +225,7 @@ def read_results(output_dir: Path, framework: str) -> list:
 
 def execute_any(framework: str, test_file: Path, output_dir: Path, browser: str = "chromium",
                 headed: bool = False) -> bool:
-    """Execução pela linha de comando (main.py)."""
-    if framework == "robot":
-        return execute(test_file, output_dir, browser, headed)
+    """Execução pela linha de comando (main.py). Mostra o log e salva em execucao.log."""
     run = build_run(framework, test_file, output_dir, browser, headed)
     if run is None:
         logger.warning("Cypress não está instalado. Para rodar: cd webtestai/cypress_runner && npm install")
@@ -235,8 +233,14 @@ def execute_any(framework: str, test_file: Path, output_dir: Path, browser: str 
         return False
     cmd, cwd, env = run
     logger.step(5, f"Executando testes ({framework})")
-    result = subprocess.run(cmd, cwd=str(cwd), env=env)
-    passed = result.returncode == 0
+    with open(output_dir / "execucao.log", "w", encoding="utf-8") as log:
+        proc = subprocess.Popen(cmd, cwd=str(cwd), env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                                text=True, encoding="utf-8", errors="replace")
+        for line in proc.stdout:
+            print(line, end="")
+            log.write(line)
+        proc.wait()
+    passed = proc.returncode == 0
     (logger.success if passed else logger.warning)(
-        "Todos os testes passaram! ✓" if passed else f"Alguns testes falharam (código {result.returncode})")
+        "Todos os testes passaram! ✓" if passed else f"Alguns testes falharam (código {proc.returncode})")
     return passed

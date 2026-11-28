@@ -153,18 +153,21 @@ def new_run_dir(url: str) -> Path:
     return d
 
 
-def run_streaming(cmd: list, box, cwd: Path = ROOT, env: dict | None = None) -> int:
-    """Roda um comando e mostra o log ao vivo."""
+def run_streaming(cmd: list, box, cwd: Path = ROOT, env: dict | None = None, log_path: Path | None = None) -> int:
+    """Roda um comando, mostra o log ao vivo e (opcional) salva o log completo em arquivo."""
     env = {**os.environ, "PYTHONUNBUFFERED": "1", "PYTHONIOENCODING": "utf-8",
            "COLUMNS": "160", "TERM": "dumb", **(env or {})}
     proc = subprocess.Popen(cmd, cwd=str(cwd), stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                             text=True, encoding="utf-8", errors="replace", env=env)
-    log = []
+    log, full = [], []
     for line in proc.stdout:
+        full.append(line)
         if line.strip() and not set(line.strip()) <= set("─━═╭╮╰╯│ "):
             log.append(line.rstrip())
             box.code("\n".join(log[-22:]), language=None)
     proc.wait()
+    if log_path:
+        Path(log_path).write_text("".join(full), encoding="utf-8")
     return proc.returncode
 
 
@@ -427,10 +430,13 @@ if plan:
         elif st.button(f"Rodar {len(escolhidos)} cenário(s) em {FRAMEWORKS[fw]['nome']}", type="primary",
                        icon=":material/play_arrow:", disabled=not escolhidos, use_container_width=True):
             cmd, cwd, env = run
-            for old in ("output.xml", "junit.xml"):           # resultado anterior não conta
+            for old in ("output.xml", "junit.xml", "relatorio.html", "execucao.log"):   # resultado anterior não conta
                 (run_dir / old).unlink(missing_ok=True)
+            shutil.rmtree(run_dir / "screenshots", ignore_errors=True)
             with st.status("Executando no navegador...", expanded=True) as status:
-                code = run_streaming(cmd, st.empty(), cwd=cwd, env=env)
+                code = run_streaming(cmd, st.empty(), cwd=cwd, env=env, log_path=run_dir / "execucao.log")
+                from modules.report_html import build_report
+                build_report(run_dir, fw)
                 status.update(label="Execução finalizada", state="complete" if code == 0 else "error",
                               expanded=False)
             st.session_state.update(ran=True, ran_fw=fw)
@@ -461,13 +467,18 @@ if plan:
                 with st.expander(f"Prints das falhas ({len(shots)})", icon=":material/photo_camera:"):
                     for img in shots:
                         st.image(str(img), caption=img.name)
-            reps = [(n, l) for n, l in (("report.html", "Relatório"), ("log.html", "Log detalhado"))
-                    if (run_dir / n).exists() and rfw == "robot"]
+            reps = [(n, l, i) for n, l, i in (
+                        ("relatorio.html", "Relatório", ":material/assessment:"),
+                        ("execucao.log", "Log da execução", ":material/terminal:"),
+                        ("report.html", "Relatório Robot", ":material/description:"),
+                        ("log.html", "Log Robot", ":material/description:"))
+                    if (run_dir / n).exists() and (rfw == "robot" or n in ("relatorio.html", "execucao.log"))]
             if reps:
                 cols = st.columns(len(reps))
-                for col, (n, l) in zip(cols, reps):
-                    col.download_button(l, (run_dir / n).read_bytes(), file_name=n,
-                                        icon=":material/description:", use_container_width=True)
+                for col, (n, l, i) in zip(cols, reps):
+                    col.download_button(l, (run_dir / n).read_bytes(), file_name=n, icon=i,
+                                        use_container_width=True,
+                                        mime="text/html" if n.endswith(".html") else "text/plain")
             st.caption(f"Arquivos em: {run_dir}")
         else:
             st.warning("A execução terminou sem gerar resultado. Veja o log da execução acima.")

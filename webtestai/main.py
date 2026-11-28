@@ -152,6 +152,10 @@ def main(
         return
 
     passed = execute_any(framework, test_file, report_dir, browser, headed)
+    from modules.report_html import build_report
+    rel = build_report(report_dir, framework)
+    if rel:
+        logger.success(f"Relatório: {rel}")
 
     # ── Módulo 4: Relatório ───────────────────────────────────────────────────
     print_summary(scrape_result, report_dir, passed)
