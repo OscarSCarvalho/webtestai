@@ -67,6 +67,7 @@ class WebElement:
     abre_com:      Optional[str] = None    # uid do elemento que abre o submenu/aba/lista
     abre_modo:     str = "hover"           # "hover" (passar o mouse) ou "clique"
     frame:         Optional[str] = None    # seletor do iframe onde o elemento está (ex: css=#singleframe)
+    abre_com_frame: Optional[str] = None   # iframe onde fica o gatilho (None = página principal)
     css_kind:      str = "attr"            # "attr" = seletor único por atributo | "path" = caminho na árvore
 
     def to_dict(self) -> dict:
@@ -118,6 +119,7 @@ class WebElement:
             "submit": self.is_submit or None,
             "nova_aba": self.opens_new_tab or None,
             "abre_com": self.abre_com,
+            "iframe": (self.frame.replace("css=", "") if self.frame else None),
             "area": ("iframe" if self.frame else
                      "menu" if self.in_nav or self.in_menu else
                      "modal" if self.in_dialog else

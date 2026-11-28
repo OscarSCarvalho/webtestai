@@ -422,7 +422,8 @@ def _expand_hidden(page, base_raw: list) -> list:
         triggers = page.evaluate(_JS_EXTRACT, {"mode": "triggers"})
     except Exception:
         return []
-    seen = {r.get("css_selector") for r in base_raw}
+    key = lambda r: (r.get("frame"), r.get("css_selector"))
+    seen = {key(r) for r in base_raw}
     found = []
     start_url = page.url
     for trig in triggers:
@@ -432,12 +433,11 @@ def _expand_hidden(page, base_raw: list) -> list:
             if page.url.split("#")[0] != start_url.split("#")[0]:     # navegou: volta e ignora
                 _goto(page, start_url)
                 continue
-            for r in page.evaluate(_JS_EXTRACT):
-                css = r.get("css_selector")
-                if css in seen or not r.get("is_visible", True) or r.get("abre_com_css"):
+            for r in page.evaluate(_JS_EXTRACT) + _scrape_frames(page, quiet=True):
+                if key(r) in seen or not r.get("is_visible", True) or r.get("abre_com_css"):
                     continue
-                seen.add(css)
-                r["abre_com_css"], r["abre_modo"] = trig, "clique"
+                seen.add(key(r))
+                r["abre_com_css"], r["abre_modo"], r["abre_com_frame"] = trig, "clique", None
                 found.append(r)
             page.keyboard.press("Escape")
             page.wait_for_timeout(150)
@@ -448,7 +448,7 @@ def _expand_hidden(page, base_raw: list) -> list:
     return found
 
 
-def _scrape_frames(page) -> list:
+def _scrape_frames(page, quiet: bool = False) -> list:
     """Mapeia elementos dentro de iframes visíveis (até 5). Locator vira 'iframe >>> campo'."""
     found = []
     for frame in page.frames[1:6]:
@@ -464,10 +464,12 @@ def _scrape_frames(page) -> list:
             prefix = " >>> ".join(chain)
             for r in frame.evaluate(_JS_EXTRACT):
                 r["frame"] = prefix
+                if r.get("abre_com_css"):          # submenu (hover) dentro do próprio iframe
+                    r["abre_com_frame"] = prefix
                 found.append(r)
         except Exception:
             continue
-    if found:
+    if found and not quiet:
         logger.info(f"Elementos dentro de iframes: {len(found)}")
     return found
 
@@ -520,8 +522,8 @@ def scrape(
             except Exception as exc:
                 logger.warning(f"Extração JS falhou ({exc}), usando fallback HTML")
                 raw = _fallback_html_extract(page)
-            raw += _expand_hidden(page, raw)
-            raw += _scrape_frames(page)
+            raw += _scrape_frames(page)          # iframes no estado INICIAL da página
+            raw += _expand_hidden(page, raw)     # depois abas/combos (e iframes que eles mostram)
             pages_raw.append((page.url, page.title(), raw))
             logger.success(f"Página mapeada: {page.title() or page.url}  ({len(raw)} elementos brutos)")
 
@@ -602,6 +604,7 @@ def scrape(
                 abre_com      = raw.get("abre_com_css"),   # trocado pelo uid do gatilho logo abaixo
                 abre_modo     = raw.get("abre_modo", "hover"),
                 frame         = raw.get("frame"),
+                abre_com_frame= raw.get("abre_com_frame"),
                 is_enabled    = raw.get("is_enabled", True),
                 opens_new_tab = raw.get("opens_new_tab", False),
                 has_js_event  = raw.get("has_onclick", False),
@@ -628,7 +631,7 @@ def scrape(
     for e in elements:
         if e.abre_com:
             trig = next((t for t in elements if t.page == e.page and t.css_selector == e.abre_com
-                         and t.frame == e.frame), None)
+                         and t.frame == e.abre_com_frame), None)
             e.abre_com = trig.uid if trig else None
             if not trig:
                 e.is_visible = False

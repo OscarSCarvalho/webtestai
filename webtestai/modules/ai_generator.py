@@ -466,15 +466,22 @@ def build_robot(plan: dict, result: PageScrapeResult, scope: dict, output_path: 
         L.append(f"{SEP}[Documentation]{SEP}{_rf(c.get('fluxo', ''))}")
         if c.get("tags"):
             L.append(f"{SEP}[Tags]{SEP}" + SEP.join(c["tags"]))
-        prev = None
+        prev, aberto = None, None   # aberto = gatilho (aba/lista/menu) que já está aberto
         for p in c["passos"]:
             el = result.by_uid(p["elemento"]) if p.get("elemento") else None
-            if el and el.abre_com and p["acao"] in ("clicar", "abrir_nova_aba", "verificar_visivel"):
-                ja_aberto = prev and prev.get("acao") == "clicar" and prev.get("elemento") == el.abre_com
-                if el.abre_modo == "clique" and not ja_aberto:
+            if p["acao"] in ("abrir", "login"):
+                aberto = None
+            if el and el.abre_com and p["acao"] != "passar_mouse":   # abre aba/lista/submenu antes de usar
+                # já aberto e o passo anterior não foi um clique (que pode ter fechado a lista)?
+                continua_aberto = aberto == el.abre_com and prev and prev.get("acao") not in ("clicar", "_clicar_texto")
+                ja_clicou = prev and prev.get("acao") == "clicar" and prev.get("elemento") == el.abre_com
+                if el.abre_modo == "clique" and not (continua_aberto or ja_clicou):
                     L.append(f"{SEP}Aguardar E Clicar{SEP}${{{el.abre_com}}}")   # abre aba/lista
                 elif el.abre_modo != "clique":
                     L.append(f"{SEP}Hover{SEP}${{{el.abre_com}}}")               # abre submenu
+                aberto = el.abre_com
+            elif p["acao"] == "clicar" and el and any(o.abre_com == el.uid for o in result.elements):
+                aberto = el.uid                                                   # clicou no próprio gatilho
             prev = p
             for line in _step_to_robot(p, result):
                 L.append(SEP + line)
