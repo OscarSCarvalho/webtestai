@@ -55,19 +55,67 @@ class WebElement:
     in_footer:     bool = False
     input_type:    Optional[str] = None   # "text","email","password","checkbox","radio","select","date","file","textarea"
     options:       Optional[List[str]] = None  # opções disponíveis para <select>
+    # Contexto (antes era calculado no JS e descartado aqui)
+    uid:           str = ""                # ID curto e único (ex: "E12") usado pela IA no plano
+    label:         Optional[str] = None    # texto do <label> associado ao campo
+    in_form:       bool = False
+    form_id:       Optional[str] = None    # agrupa campos e botões do mesmo formulário (ex: "F1")
+    in_menu:       bool = False
+    in_dialog:     bool = False
+    page:          str = ""                # URL da página onde o elemento foi capturado
+    is_submit:     bool = False            # botão de envio do formulário
 
     def to_dict(self) -> dict:
         return asdict(self)
 
     def best_locator(self) -> str:
-        """Retorna o locator mais estável disponível."""
-        if self.id:
+        """
+        Retorna o locator mais estável disponível (formato Browser Library).
+        Quem escolhe o locator é o CÓDIGO, não a IA — assim ela não inventa seletor.
+        """
+        def q(v: str) -> str:
+            return v.replace('"', '\\"')
+
+        if self.id and not self.id[0].isdigit() and " " not in self.id:
             return f"id={self.id}"
         if self.data_testid:
-            return f"[data-testid='{self.data_testid}']"
-        if self.css_selector:
-            return f"css={self.css_selector}"
-        return f"xpath={self.xpath}"
+            return f'css=[data-testid="{q(self.data_testid)}"]'
+        if self.name and self.tag in ("input", "select", "textarea", "button"):
+            return f'css={self.tag}[name="{q(self.name)}"]:visible >> nth=0'
+        if self.aria_label:
+            return f'css=[aria-label="{q(self.aria_label)}"]:visible >> nth=0'
+        name = (self.text or "").strip()
+        if name and len(name) < 60 and "\n" not in name:
+            if self.element_type == "link" or self.role == "link":
+                return f'role=link[name="{q(name)}"] >> nth=0'
+            if self.element_type == "button" or self.role == "button":
+                return f'role=button[name="{q(name)}"] >> nth=0'
+            return f'xpath=(//{self.tag}[normalize-space()="{q(name)}"])[1]'
+        if self.css_selector and self.css_selector not in ("a", "button", "input", "div", "span", "li", "nav", "select", "textarea"):
+            return f"css={self.css_selector}:visible >> nth=0"
+        return f"xpath=({self.xpath})[1]"
+
+    def for_ai(self) -> dict:
+        """Versão enxuta do elemento para mandar à IA (menos ruído, menos tokens)."""
+        d = {
+            "uid": self.uid,
+            "tipo": self.input_type or self.element_type,
+            "texto": (self.text or "")[:60] or None,
+            "label": self.label,
+            "placeholder": self.placeholder,
+            "name": self.name,
+            "href": self.href,
+            "aria_label": self.aria_label,
+            "opcoes": self.options,
+            "form": self.form_id,
+            "submit": self.is_submit or None,
+            "nova_aba": self.opens_new_tab or None,
+            "area": ("menu" if self.in_nav or self.in_menu else
+                     "modal" if self.in_dialog else
+                     "rodape" if self.in_footer else
+                     "cabecalho" if self.in_header else None),
+        }
+        return {k: v for k, v in d.items() if v not in (None, "", [])}
 
     def display(self) -> str:
         parts = [f"[{self.element_type}]", self.xpath]
@@ -83,6 +131,11 @@ class PageScrapeResult:
     url:      str
     title:    str
     elements: List[WebElement] = field(default_factory=list)
+    pages:    List[dict] = field(default_factory=list)   # [{"url":..., "title":...}] de cada página capturada
+    login:    dict = field(default_factory=dict)         # locators de login detectados {url, usuario, senha}
+
+    def by_uid(self, uid: str) -> Optional["WebElement"]:
+        return next((e for e in self.elements if e.uid == uid), None)
 
     @property
     def high_priority(self) -> List[WebElement]:
@@ -108,6 +161,7 @@ class PageScrapeResult:
         return {
             "url": self.url,
             "title": self.title,
+            "pages": self.pages,
             "total": len(self.elements),
             "elements": [e.to_dict() for e in self.elements],
         }

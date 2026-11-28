@@ -135,14 +135,44 @@ _JS_EXTRACT = """
         return 'interactive';
     }
 
+    // Antes quase tudo era 'high' e a ordenação não servia para nada.
+    // Agora: formulário e ação = high | navegação = medium | rodapé e resto = low
     function getPriority(elementType, context) {
-        if (['button', 'input', 'select', 'textarea', 'form', 'tab', 'checkbox', 'radio', 'switch'].includes(elementType)) return 'high';
-        if (elementType === 'link')      return 'high';
-        if (elementType === 'nav_item')  return 'high';
-        if (elementType === 'menu_item') return 'high';
-        if (context.inForm)              return 'high';
-        if (context.inNav || context.inMenu) return 'high';
-        return 'medium';
+        if (context.inFooter) return 'low';
+        if (context.inForm) return 'high';
+        if (['input', 'select', 'textarea', 'tab', 'checkbox', 'radio', 'switch'].includes(elementType)) return 'high';
+        if (elementType === 'button') return 'high';
+        if (context.inNav || context.inMenu || elementType === 'nav_item' || elementType === 'menu_item') return 'medium';
+        if (elementType === 'link') return 'medium';
+        return 'low';
+    }
+
+    function getLabel(el) {
+        try {
+            if (el.labels && el.labels.length) return el.labels[0].innerText.trim().substring(0, 60) || null;
+            const lb = el.getAttribute('aria-labelledby');
+            if (lb) {
+                const ref = document.getElementById(lb.split(' ')[0]);
+                if (ref) return ref.innerText.trim().substring(0, 60) || null;
+            }
+            const wrap = el.closest('label');
+            if (wrap) return wrap.innerText.trim().substring(0, 60) || null;
+        } catch(e) {}
+        return null;
+    }
+
+    const FORMS = Array.from(document.querySelectorAll('form'));
+    function getFormId(el) {
+        const f = el.closest('form');
+        if (!f) return null;
+        return 'F' + (FORMS.indexOf(f) + 1);
+    }
+
+    function isSubmit(el, tag) {
+        const t = (el.getAttribute('type') || '').toLowerCase();
+        if (tag === 'input' && (t === 'submit' || t === 'image')) return true;
+        if (tag === 'button' && el.closest('form') && (t === '' || t === 'submit')) return true;
+        return false;
     }
 
     const results   = [];
@@ -151,6 +181,9 @@ _JS_EXTRACT = """
 
     allEls.forEach(el => {
         if (!isInteractive(el)) return;
+        // Invisível (menu mobile escondido, modal fechado...) sai ANTES da deduplicação,
+        // senão a cópia escondida pode "roubar" o lugar da visível
+        if (!isVisible(el)) return;
 
         const tag      = el.tagName.toLowerCase();
         const id       = el.id || null;
@@ -159,7 +192,10 @@ _JS_EXTRACT = """
         const rawText  = (el.innerText || el.textContent || '').trim().substring(0, 80);
         const role     = el.getAttribute('role') || null;
 
-        const key = tag + '|' + (id || '') + '|' + (testId || '') + '|' + (ariaLbl || rawText).substring(0, 30);
+        // <label> já é representado pelo campo dele; não manda duplicado para a IA
+        if (tag === 'label' && el.control) return;
+
+        const key = tag + '|' + (id || '') + '|' + (testId || '') + '|' + (el.getAttribute('name') || '') + '|' + (getFormId(el) || '') + '|' + (ariaLbl || rawText).substring(0, 30);
         if (seenKeys.has(key)) return;
         seenKeys.add(key);
 
@@ -192,6 +228,10 @@ _JS_EXTRACT = """
             in_sidebar:    context.inSidebar,
             in_menu:       context.inMenu,
             in_form:       context.inForm,
+            in_dialog:     context.inDialog,
+            form_id:       getFormId(el),
+            label:         getLabel(el),
+            is_submit:     isSubmit(el, tag),
             priority:      getPriority(elementType, context),
             // tipo real do campo — essencial para IA escolher a keyword correta
             input_type:    (tag === 'input' ? (el.getAttribute('type') || 'text').toLowerCase()
@@ -212,132 +252,208 @@ _JS_EXTRACT = """
 PRIORITY_ORDER = {Priority.HIGH: 0, Priority.MEDIUM: 1, Priority.LOW: 2}
 
 
-def scrape(url: str, browser_name: Optional[str] = None, headless: Optional[bool] = None) -> PageScrapeResult:
+def _goto(page, url: str) -> None:
+    """Carrega a página tolerando sites que nunca ficam 'networkidle'."""
+    from playwright.sync_api import TimeoutError as PWTimeout
+    try:
+        page.goto(url, wait_until="domcontentloaded", timeout=PAGE_TIMEOUT * 1000)
+    except Exception as exc:
+        logger.warning(f"Falha ao carregar {url}: {str(exc)[:100]}. Continuando com o que carregou.")
+    # Aguarda frameworks JS (React/Vue/Angular) hidratarem
+    try:
+        page.wait_for_load_state("networkidle", timeout=8_000)
+    except PWTimeout:
+        pass
+    page.wait_for_timeout(1500)
+
+
+def _do_login(page, login: dict) -> dict:
     """
-    Abre o browser, renderiza a página e extrai todos os elementos interativos via JavaScript.
-    Detecta elementos customizados de React/Vue/Angular, navbars, menus, tabs, dropdowns, etc.
+    Faz login automático: acha o campo de senha visível, o campo de usuário
+    do mesmo formulário e envia com Enter. Retorna os locators usados
+    (para o .robot repetir o mesmo login).
+    Campos opcionais no escopo: usuario_campo, senha_campo, botao_entrar.
     """
-    from playwright.sync_api import sync_playwright, TimeoutError as PWTimeout
+    user_sel = login.get("usuario_campo")
+    pass_sel = login.get("senha_campo")
+
+    if not pass_sel:
+        pwd = page.locator("input[type=password]:visible").first
+        pass_sel = pwd.evaluate(
+            "el => el.id ? '#' + el.id : (el.name ? `input[name=\"${el.name}\"]` : 'input[type=password]')"
+        )
+    if not user_sel:
+        user_sel = page.locator(pass_sel).first.evaluate("""el => {
+            const scope = el.closest('form') || document;
+            const cands = Array.from(scope.querySelectorAll(
+                'input[type=email], input[type=text], input:not([type])'
+            )).filter(i => i.offsetParent !== null);
+            const u = cands[0];
+            if (!u) return null;
+            return u.id ? '#' + u.id : (u.name ? `input[name="${u.name}"]` : null);
+        }""")
+    if not user_sel:
+        raise RuntimeError("Não achei o campo de usuário no login. Informe 'usuario_campo' no escopo.yaml")
+
+    page.locator(user_sel).first.fill(str(login.get("usuario", "")))
+    page.locator(pass_sel).first.fill(str(login.get("senha", "")))
+    if login.get("botao_entrar"):
+        page.locator(login["botao_entrar"]).first.click()
+    else:
+        page.locator(pass_sel).first.press("Enter")
+    try:
+        page.wait_for_load_state("networkidle", timeout=10_000)
+    except Exception:
+        pass
+    page.wait_for_timeout(1500)
+
+    logger.success(f"Login realizado → {page.url}")
+    return {"usuario": f"css={user_sel}", "senha": f"css={pass_sel}",
+            "botao": login.get("botao_entrar")}
+
+
+def scrape(
+    url: str,
+    browser_name: Optional[str] = None,
+    headless: Optional[bool] = None,
+    extra_pages: Optional[list] = None,
+    login: Optional[dict] = None,
+) -> PageScrapeResult:
+    """
+    Abre o browser e captura os elementos VISÍVEIS de cada página do escopo.
+    - url:         página inicial
+    - extra_pages: outras URLs a mapear (ex: /dashboard, /cadastro)
+    - login:       {usuario, senha, url?} — se informado, loga antes de mapear as páginas internas
+    """
+    from playwright.sync_api import sync_playwright
 
     _browser  = browser_name or DEFAULT_BROWSER
     _headless = headless if headless is not None else HEADLESS
 
-    logger.step(1, "Abrindo browser e carregando página")
-    logger.info(f"URL: {url}")
+    logger.step(1, "Abrindo browser e mapeando páginas do escopo")
     logger.info(f"Browser: {_browser} | headless={_headless}")
 
-    raw_elements: list = []
-    page_title = ""
-    final_url  = url
+    pages_raw: list = []          # [(url, title, [raw elements])]
+    login_info: dict = {}
 
     with sync_playwright() as p:
-        launcher = getattr(p, _browser)
-        browser  = launcher.launch(headless=_headless)
-        page     = browser.new_page(
-            user_agent=(
-                "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
-                "AppleWebKit/537.36 (KHTML, like Gecko) "
-                "Chrome/124.0 Safari/537.36"
-            )
-        )
+        browser = getattr(p, _browser).launch(headless=_headless)
+        page    = browser.new_page(viewport={"width": 1366, "height": 768})
 
-        try:
-            page.goto(url, wait_until="networkidle", timeout=PAGE_TIMEOUT * 1000)
-        except PWTimeout:
-            logger.warning("networkidle atingiu timeout, tentando domcontentloaded")
+        def capture(target_url: str):
+            _goto(page, target_url)
             try:
-                page.goto(url, wait_until="domcontentloaded", timeout=20_000)
-            except PWTimeout:
-                logger.warning("domcontentloaded também atingiu timeout, continuando com o que foi carregado")
-        except Exception as exc:
-            # Captura erros de rede (ERR_CONNECTION_REFUSED, ERR_CONNECTION_TIMED_OUT, etc.)
-            err_msg = str(exc)
-            logger.warning(f"Erro ao carregar com networkidle: {err_msg[:100]}")
+                raw = page.evaluate(_JS_EXTRACT)
+            except Exception as exc:
+                logger.warning(f"Extração JS falhou ({exc}), usando fallback HTML")
+                raw = _fallback_html_extract(page)
+            pages_raw.append((page.url, page.title(), raw))
+            logger.success(f"Página mapeada: {page.title() or page.url}  ({len(raw)} elementos brutos)")
+
+        # 1) Página inicial (ou página de login) — sempre capturada ANTES do login
+        login_url = (login or {}).get("url") or url
+        capture(login_url if login else url)
+
+        # 2) Login (opcional)
+        if login and login.get("usuario"):
             try:
-                page.goto(url, wait_until="domcontentloaded", timeout=20_000)
-            except Exception as exc2:
-                logger.warning(f"Falha também com domcontentloaded: {str(exc2)[:80]}. Continuando.")
+                login_info = _do_login(page, login)
+                login_info["url"] = login_url
+                capture(page.url)      # página que abre depois do login
+            except Exception as exc:
+                logger.warning(f"Login automático falhou ({str(exc)[:120]}). "
+                               "Preencha usuario_campo / senha_campo no escopo.yaml. Seguindo sem login.")
 
-        # Aguarda renderização de frameworks JS (React/Vue/Angular hidratam após load)
-        page.wait_for_timeout(2000)
-
-        # Segunda tentativa de networkidle para SPAs que carregam dados assíncronos
-        try:
-            page.wait_for_load_state("networkidle", timeout=5_000)
-        except PWTimeout:
-            pass
-
-        page_title = page.title()
-        final_url  = page.url
-
-        # Extração principal via JavaScript no contexto do browser renderizado
-        try:
-            raw_elements = page.evaluate(_JS_EXTRACT)
-        except Exception as exc:
-            logger.warning(f"Extração JS falhou ({exc}), usando fallback HTML")
-            raw_elements = _fallback_html_extract(page)
+        # 3) Páginas extras do escopo
+        for extra in extra_pages or []:
+            capture(extra)
 
         browser.close()
 
-    logger.success(f"Página carregada: {page_title}")
-
     # ── Conversão para WebElement ─────────────────────────────────────────────
-    logger.step(2, "Inspecionando e classificando elementos")
+    logger.step(2, "Filtrando e classificando elementos")
 
     elements: list[WebElement] = []
-    type_counts: dict[str, int] = {}
+    hidden = 0
+    seen_global: set = set()
 
-    for raw in raw_elements:
-        el_type = raw.get("element_type", "interactive")
+    for page_idx, (page_url, _title, raw_list) in enumerate(pages_raw, start=1):
+        type_counts: dict[str, int] = {}
+        for raw in raw_list:
+            # Elemento invisível (menu mobile escondido, modal fechado...) só confunde a IA
+            if not raw.get("is_visible", True):
+                hidden += 1
+                continue
 
-        # Limite por tipo para evitar overflow de contexto na IA
-        count = type_counts.get(el_type, 0)
-        if count >= MAX_ELEMENTS_PER_TYPE:
-            continue
-        type_counts[el_type] = count + 1
+            el_type = raw.get("element_type", "interactive")
+            count = type_counts.get(el_type, 0)
+            if count >= MAX_ELEMENTS_PER_TYPE:
+                continue
 
-        el = WebElement(
-            tag           = raw.get("tag", ""),
-            element_type  = el_type,
-            text          = raw.get("text"),
-            id            = raw.get("id"),
-            name          = raw.get("name"),
-            placeholder   = raw.get("placeholder"),
-            href          = raw.get("href"),
-            aria_label    = raw.get("aria_label"),
-            css_selector  = raw.get("css_selector", ""),
-            xpath         = raw.get("xpath", ""),
-            priority      = raw.get("priority", Priority.MEDIUM),
-            role          = raw.get("role"),
-            data_testid   = raw.get("data_testid"),
-            is_visible    = raw.get("is_visible", True),
-            is_enabled    = raw.get("is_enabled", True),
-            opens_new_tab = raw.get("opens_new_tab", False),
-            has_js_event  = raw.get("has_onclick", False),
-            in_nav        = raw.get("in_nav", False),
-            in_header     = raw.get("in_header", False),
-            in_footer     = raw.get("in_footer", False),
-            input_type    = raw.get("input_type"),
-            options       = raw.get("options") or None,
-        )
-        elements.append(el)
+            # Navbar/rodapé repetem em todas as páginas — manda só uma vez
+            if raw.get("in_nav") or raw.get("in_footer"):
+                gkey = (raw.get("tag"), raw.get("text"), raw.get("href"))
+                if gkey in seen_global:
+                    continue
+                seen_global.add(gkey)
 
-    # Ordena: alta prioridade primeiro
+            type_counts[el_type] = count + 1
+            form_id = raw.get("form_id")
+            elements.append(WebElement(
+                tag           = raw.get("tag", ""),
+                element_type  = el_type,
+                text          = raw.get("text"),
+                id            = raw.get("id"),
+                name          = raw.get("name"),
+                placeholder   = raw.get("placeholder"),
+                href          = raw.get("href"),
+                aria_label    = raw.get("aria_label"),
+                css_selector  = raw.get("css_selector", ""),
+                xpath         = raw.get("xpath", ""),
+                priority      = raw.get("priority", Priority.MEDIUM),
+                role          = raw.get("role"),
+                data_testid   = raw.get("data_testid"),
+                is_visible    = True,
+                is_enabled    = raw.get("is_enabled", True),
+                opens_new_tab = raw.get("opens_new_tab", False),
+                has_js_event  = raw.get("has_onclick", False),
+                in_nav        = raw.get("in_nav", False),
+                in_header     = raw.get("in_header", False),
+                in_footer     = raw.get("in_footer", False),
+                input_type    = raw.get("input_type"),
+                options       = raw.get("options") or None,
+                label         = raw.get("label"),
+                in_form       = raw.get("in_form", False),
+                # form_id só é único dentro da página → prefixa com o nº da página
+                form_id       = f"P{page_idx}{form_id}" if form_id else None,
+                in_menu       = raw.get("in_menu", False),
+                in_dialog     = raw.get("in_dialog", False),
+                is_submit     = raw.get("is_submit", False),
+                page          = page_url,
+            ))
+
+    # Ordena por prioridade (mantendo a ordem da página dentro de cada nível)
     elements.sort(key=lambda e: PRIORITY_ORDER.get(e.priority, 3))
+    for i, e in enumerate(elements, start=1):
+        e.uid = f"E{i}"
 
-    result = PageScrapeResult(url=final_url, title=page_title, elements=elements)
+    first_url, first_title, _ = pages_raw[0]
+    result = PageScrapeResult(
+        url=first_url if not login else url,
+        title=first_title,
+        elements=elements,
+        pages=[{"url": u, "title": t} for u, t, _ in pages_raw],
+        login=login_info,
+    )
 
-    # ── Log resumo ────────────────────────────────────────────────────────────
-    high = len(result.high_priority)
-    nav  = len(result.nav_items)
+    forms = len({e.form_id for e in elements if e.form_id})
     logger.success(
-        f"{len(elements)} elementos capturados  "
-        f"({high} alta prioridade, {nav} de navegação)"
+        f"{len(elements)} elementos visíveis em {len(pages_raw)} página(s) | "
+        f"{forms} formulário(s) (invisíveis já descartados)"
     )
     logger.divider()
-
     for e in result.high_priority[:20]:
-        logger.element_row(e.priority, e.element_type, e.xpath, e.placeholder or e.text or "")
+        logger.element_row(e.priority, e.element_type, e.best_locator(), e.label or e.placeholder or e.text or "")
 
     return result
 

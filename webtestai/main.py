@@ -15,8 +15,9 @@ sys.path.insert(0, str(Path(__file__).parent))
 from core import logger
 from config.settings import REPORTS_DIR, DEFAULT_BROWSER, HEADLESS
 from modules.scraper      import scrape
-from modules.ai_generator import generate
-from modules.executor     import execute
+from modules.ai_generator import generate_plan, build_robot, _fallback_template
+from modules.executor     import execute, dry_run
+from core.scope           import load_scope
 from modules.reporter     import save_elements_json, print_summary, open_report
 
 
@@ -26,13 +27,16 @@ def parse_args():
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog="""
 Exemplos:
-  python main.py https://meusite.com
-  python main.py https://meusite.com --headed
+  python main.py --escopo escopo.yaml --headed      (recomendado)
+  python main.py --escopo escopo.yaml --so-plano     (só gera o plano para revisar)
+  python main.py https://meusite.com                 (sem escopo = só smoke test)
   python main.py https://meusite.com --only-scrape
   python main.py https://meusite.com --no-ai --browser firefox
         """,
     )
-    parser.add_argument("url",          help="URL da aplicação web a testar")
+    parser.add_argument("url", nargs="?", default=None, help="URL (opcional se estiver no escopo.yaml)")
+    parser.add_argument("--escopo",     default=None, help="Arquivo YAML com objetivo, fluxos e login (a diretriz da IA)")
+    parser.add_argument("--so-plano",   action="store_true", help="Gera plano.json e scenarios.robot mas não executa")
     parser.add_argument("--only-scrape",action="store_true", help="Só captura elementos, não executa testes")
     parser.add_argument("--no-ai",      action="store_true", help="Gera template padrão sem chamar a IA")
     parser.add_argument("--browser",    default=DEFAULT_BROWSER, choices=["chromium","firefox","webkit"],
@@ -58,9 +62,11 @@ def main(
     no_ai=False,
     only_scrape=False,
     no_report=False,
+    escopo=None,
+    so_plano=False,
 ):
-    # Modo CLI: lê sys.argv quando chamado sem parâmetros
-    if url is None:
+    # Modo CLI: lê sys.argv quando chamado sem URL e sem escopo
+    if url is None and escopo is None:
         args = parse_args()
         url         = args.url
         headed      = args.headed
@@ -68,6 +74,8 @@ def main(
         browser     = args.browser
         only_scrape = args.only_scrape
         no_report   = args.no_report
+        escopo      = args.escopo
+        so_plano    = args.so_plano
     else:
         browser = browser or DEFAULT_BROWSER
 
@@ -75,6 +83,13 @@ def main(
         "WebTestAI",
         "Automação inteligente de testes web"
     )
+
+    # Sem escopo explícito, usa escopo.yaml da pasta do projeto se existir
+    if escopo is None and url is None and (Path(__file__).parent / "escopo.yaml").exists():
+        escopo = str(Path(__file__).parent / "escopo.yaml")
+    scope = load_scope(escopo, url)
+    url   = scope["url"]
+    logger.info(f"Escopo: {escopo or 'nenhum (modo smoke)'}")
 
     report_dir = make_report_dir(url)
     logger.info(f"Pasta de saída: {report_dir}")
@@ -84,6 +99,8 @@ def main(
         url          = url,
         browser_name = browser,
         headless     = not headed,
+        extra_pages  = scope["paginas_extras"],
+        login        = scope["login"],
     )
 
     # Salva JSON dos elementos
@@ -94,16 +111,27 @@ def main(
         print_summary(scrape_result, report_dir, passed=True)
         return
 
-    # ── Módulo 2: Geração de cenários com IA ──────────────────────────────────
+    # ── Módulo 2: Plano (IA) + .robot (código) ───────────────────────────────
     robot_file = report_dir / "scenarios.robot"
 
     if no_ai:
-        from modules.ai_generator import _fallback_template
-        _fallback_template(scrape_result, robot_file)
+        _fallback_template(scrape_result, robot_file, scope)
     else:
-        generate(scrape_result, robot_file)
+        plan = generate_plan(scrape_result, scope, report_dir / "plano.json")
+        if not plan["cenarios"]:
+            logger.error("Nenhum cenário válido no plano. Revise o escopo.yaml (fluxos/paginas_extras).")
+            return
+        build_robot(plan, scrape_result, scope, robot_file)
 
-    # ── Módulo 3: Execução ────────────────────────────────────────────────────
+    # ── Módulo 3: Validação + Execução ────────────────────────────────────────
+    if not dry_run(robot_file, report_dir):
+        logger.error("Corrija o problema acima antes de executar (veja scenarios.robot).")
+        return
+
+    if so_plano:
+        logger.success(f"Modo --so-plano: revise {report_dir / 'plano.json'} e {robot_file.name}")
+        return
+
     passed = execute(
         robot_file = robot_file,
         output_dir = report_dir,

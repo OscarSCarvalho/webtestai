@@ -1,29 +1,70 @@
 # WebTestAI
 
-Ferramenta de automação inteligente de testes web com IA. Dado uma URL, o WebTestAI abre a página no browser, mapeia **todos** os elementos interativos (incluindo componentes React, Angular, Vue e navbars customizadas), envia para o **Google Gemini** gerar cenários de teste e executa tudo automaticamente com **Robot Framework**.
+Ferramenta de automação de testes web com IA. Você descreve **o que quer testar** num arquivo de escopo. O WebTestAI abre o sistema no browser, faz login se precisar, mapeia os elementos visíveis de cada página (XPath, CSS, id, name, label, formulário), pede ao **Google Gemini** um **plano de cenários** dentro desse escopo e converte o plano em testes **Robot Framework**, que são validados e executados automaticamente.
+
+> **Princípio:** a IA decide *o que* testar, dentro do escopo. O código decide *como*: locators, keywords e sintaxe. A IA não escreve seletor e não testa nada fora do escopo.
+
+---
+
+## Sumário
+
+- [Como funciona](#como-funciona)
+- [Pré-requisitos](#pré-requisitos)
+- [Instalação](#instalação)
+- [Escopo: a diretriz da IA](#escopo-a-diretriz-da-ia)
+- [Como usar](#como-usar)
+- [O plano de cenários (plano.json)](#o-plano-de-cenários-planojson)
+- [Elementos detectados](#elementos-detectados)
+- [Estratégia de locators](#estratégia-de-locators)
+- [Relatórios gerados](#relatórios-gerados)
+- [Configurações (config/.env)](#configurações-configenv)
+- [Estrutura do repositório](#estrutura-do-repositório)
+- [Modo sem IA](#modo-sem-ia)
+- [Solução de problemas](#solução-de-problemas)
+- [Tecnologias](#tecnologias)
 
 ---
 
 ## Como funciona
 
 ```
-URL → [Scraper JS] → [IA Gemini] → [Robot Framework] → Relatório HTML
+escopo.yaml ─┐
+             ▼
+[1 Scraper] → [2 IA: plano.json] → [3 Validador] → [4 Gerador .robot] → [5 Dry-run] → [6 Robot Framework] → Relatório
 ```
 
 | Etapa | Módulo | O que faz |
 |-------|--------|-----------|
-| 1 | `scraper.py` | Abre o browser com Playwright, renderiza a página e executa JavaScript para mapear **todos** os elementos interativos — incluindo `<div>`, `<span>`, `<li>` com `onclick`, `role="button"`, `cursor:pointer` e componentes de frameworks modernos |
-| 2 | `ai_generator.py` | Envia os elementos organizados por seção (navbar, formulários, botões, links) para o Google Gemini 2.5 Flash, que gera um arquivo `.robot` completo com 5+ cenários de teste |
-| 3 | `executor.py` | Roda o `.robot` com Robot Framework e Browser Library (Playwright) |
-| 4 | `reporter.py` | Salva `report.html`, `log.html`, `elements.json` e abre o relatório no browser |
+| 1 | `scraper.py` | Abre o browser com Playwright, faz login automático (se configurado) e mapeia os elementos **visíveis** da página inicial, da página pós-login e das `paginas_extras`. Cada elemento recebe um `uid` (ex: `E12`), label, formulário (`form`) e indica se é o botão de envio |
+| 2 | `ai_generator.py` → `generate_plan()` | Envia à IA o **escopo** (objetivo, fluxos, fora do escopo), a massa de dados e os elementos agrupados por página. A IA devolve um **plano em JSON** (formato forçado por schema, temperatura 0.2) |
+| 3 | `ai_generator.py` → `validate_plan()` | Descarta cenários que citam elementos inexistentes, usam ações inválidas ou não têm verificação. O que for descartado aparece como **"Não coberto"**, com o motivo |
+| 4 | `ai_generator.py` → `build_robot()` | Converte o plano em `.robot` de forma determinística, com locators vindos do scraper e keywords fixas da Browser Library |
+| 5 | `executor.py` → `dry_run()` | Roda `robot --dryrun` para validar sintaxe, keywords e variáveis antes de abrir o browser |
+| 6 | `executor.py` → `execute()` | Executa os testes com Robot Framework e Browser Library |
+| 7 | `reporter.py` | Mostra o resumo e abre o `report.html` |
+
+### Por que em duas etapas?
+
+Na versão anterior, a IA recebia só a URL, uma foto da página inicial e a ordem "gere no mínimo 5 cenários". Sem diretriz, ela inventava fluxos e seletores e fazia testes aleatórios. Agora:
+
+| Antes | Agora |
+|-------|-------|
+| Só a URL, sem objetivo | `escopo.yaml` com objetivo, fluxos e o que fica fora |
+| "Gere no mínimo 5 cenários" | Cada fluxo do escopo vira pelo menos 1 cenário, até `max_cenarios` |
+| Temperatura padrão (alta) | Temperatura 0.2: mesmo site, mesmo plano |
+| Só a primeira tela | Login automático + várias páginas |
+| Elementos invisíveis incluídos | Só elementos visíveis |
+| Campos soltos, sem formulário | Campos com `label`, `form` e botão `submit` |
+| A IA escrevia o `.robot` e os locators | A IA escreve um plano. O código gera o `.robot` |
+| Nenhuma validação | Validação do plano + `robot --dryrun` |
 
 ---
 
 ## Pré-requisitos
 
-- Python 3.9 ou superior
-- Node.js instalado (necessário para `rfbrowser init`)
-- Conta Google para obter API key gratuita do Gemini
+- Python 3.10 ou superior
+- Node.js (necessário para o `rfbrowser init`)
+- API key gratuita do Google Gemini (opcional: sem ela, roda o modo smoke sem IA)
 
 ---
 
@@ -48,22 +89,22 @@ python -m venv .venv
 source .venv/bin/activate
 ```
 
-### 3. Instalar dependências Python
+### 3. Instalar as dependências Python
 
 ```bash
 pip install -r webtestai/requirements.txt
 ```
 
-### 4. Instalar browsers
+### 4. Instalar os browsers
 
 ```bash
-playwright install chromium
-rfbrowser init
+playwright install chromium     # usado pelo scraper
+rfbrowser init                  # usado pelo Robot Framework (Browser Library)
 ```
 
 ### 5. Configurar a API key do Gemini
 
-Acesse [aistudio.google.com/app/apikey](https://aistudio.google.com/app/apikey), crie uma API key gratuita e crie o arquivo `webtestai/config/.env`:
+Crie uma API key gratuita em [aistudio.google.com/app/apikey](https://aistudio.google.com/app/apikey). Depois copie `webtestai/config/.env.example` para `webtestai/config/.env` e preencha:
 
 ```env
 GEMINI_API_KEY=AIzaSy...sua_chave_aqui
@@ -71,9 +112,67 @@ DEFAULT_BROWSER=chromium
 HEADLESS=true
 PAGE_TIMEOUT=30
 MAX_ELEMENTS_PER_TYPE=40
+AI_TEMPERATURE=0.2
 ```
 
-> A API key do Gemini 2.5 Flash é gratuita com limite de 1.500 requisições por dia.
+---
+
+## Escopo: a diretriz da IA
+
+O arquivo `webtestai/escopo.yaml` diz à IA **o que testar**. Sem escopo, a ferramenta faz apenas um smoke test (carregamento + menu principal) e não inventa fluxos de negócio.
+
+Crie um arquivo por sistema, por exemplo `escopo_saucedemo.yaml` ou `escopo_erp.yaml`:
+
+```yaml
+url: https://www.saucedemo.com
+
+objetivo: >
+  Loja virtual. Validar login, adição de produto ao carrinho e início do checkout.
+
+fluxos:
+  - Login com usuário e senha válidos deve abrir a lista de produtos
+  - Login com senha errada deve mostrar mensagem de erro
+  - Adicionar um produto ao carrinho e conferir que o contador mostra 1
+
+fora_do_escopo:
+  - Links de redes sociais
+  - Rodapé
+
+login:
+  usuario: standard_user
+  senha: secret_sauce
+
+paginas_extras:
+  - https://www.saucedemo.com/cart.html
+
+max_cenarios: 8
+
+massa_de_dados:
+  nome: Oscar
+  email: teste@athostecnologia.com.br
+  cpf: 137.208.120-81
+```
+
+### Campos do escopo
+
+| Campo | Obrigatório | Descrição |
+|-------|-------------|-----------|
+| `url` | sim* | Página inicial. *A URL passada na linha de comando tem prioridade |
+| `objetivo` | recomendado | O que o sistema faz e o que deve ser validado (1 a 3 frases) |
+| `fluxos` | recomendado | Um fluxo por linha, em português. Cada um vira pelo menos 1 cenário |
+| `fora_do_escopo` | não | O que a IA não deve testar |
+| `login.usuario` / `login.senha` | não | Ativa o login automático antes de mapear as páginas internas |
+| `login.url` | não | Página de login, se for diferente da `url` |
+| `login.usuario_campo` / `senha_campo` / `botao_entrar` | não | Seletores (formato Playwright, ex: `#user-name`), só se a detecção automática falhar |
+| `paginas_extras` | não | Outras páginas para mapear (acessadas depois do login) |
+| `max_cenarios` | não | Limite de cenários (padrão: 8) |
+| `massa_de_dados` | não | Dados para formulários. Viram `${NOME}`, `${EMAIL}` etc. no `.robot`. Valores omitidos usam o padrão do `core/scope.py` |
+
+### Dicas para escrever bons fluxos
+
+- Escreva o **resultado esperado**: "Login com senha errada **deve mostrar mensagem de erro**".
+- Se você souber a mensagem exata, inclua no fluxo: "deve mostrar *Usuário ou senha inválidos*". A IA usa esse texto na verificação.
+- Se aparecer **"Não coberto: tela X não foi mapeada"**, adicione a URL dessa tela em `paginas_extras`.
 
 ---
 
@@ -81,127 +180,196 @@ MAX_ELEMENTS_PER_TYPE=40
 
 ### Modo interativo (recomendado)
 
-Execute na raiz do repositório e responda às perguntas no terminal:
+Na raiz do repositório:
 
 ```bash
 python run_interactive.py
 ```
 
-O menu apresenta 4 opções:
+O runner pergunta o arquivo de escopo (Enter usa o `webtestai/escopo.yaml`; `-` roda sem escopo e pede a URL), o modo e o browser:
 
 ```
 [1] Testes completos com IA  + browser visível   (recomendado)
 [2] Testes completos com IA  + headless (sem UI)
 [3] Testes sem IA (template padrão) + browser visível
 [4] Apenas capturar elementos da página
+[5] Só gerar o plano e o .robot (revisar antes de rodar)
 ```
 
 ### Linha de comando
 
 ```bash
-# Execução padrão (headless, com IA)
-python webtestai/main.py https://seusite.com
+# Gera o plano e o .robot, valida com dry-run e NÃO executa (revise o plano.json)
+python main.py --escopo webtestai/escopo.yaml --so-plano
 
-# Mostrar o browser durante a execução (recomendado para sites com anti-bot)
-python webtestai/main.py https://seusite.com --headed
+# Gera e executa com o browser visível
+python main.py --escopo webtestai/escopo.yaml --headed
 
-# Só fazer scrape, sem gerar testes
-python webtestai/main.py https://seusite.com --only-scrape
+# Sem argumentos: usa webtestai/escopo.yaml se o arquivo existir
+python main.py
 
-# Gerar testes sem IA (não precisa de API key)
-python webtestai/main.py https://seusite.com --no-ai
+# Só a URL, sem escopo: faz apenas smoke test
+python main.py https://seusite.com
 
-# Usar outro browser
-python webtestai/main.py https://seusite.com --browser firefox
+# Só mapear os elementos (gera elements.json)
+python main.py --escopo webtestai/escopo.yaml --only-scrape
 
-# Não abrir o relatório automaticamente no browser
-python webtestai/main.py https://seusite.com --no-report
+# Sem IA (não precisa de API key)
+python main.py --escopo webtestai/escopo.yaml --no-ai
+
+# Outro browser / sem abrir o relatório no final
+python main.py --escopo webtestai/escopo.yaml --browser firefox --no-report
 ```
+
+| Opção | Descrição |
+|-------|-----------|
+| `url` | URL do sistema (opcional se estiver no escopo) |
+| `--escopo ARQUIVO` | Arquivo YAML de escopo |
+| `--so-plano` | Gera `plano.json` e `scenarios.robot`, valida e para |
+| `--headed` | Mostra o browser |
+| `--only-scrape` | Só captura os elementos |
+| `--no-ai` | Usa o plano padrão (smoke) sem chamar a IA |
+| `--browser` | `chromium`, `firefox` ou `webkit` |
+| `--no-report` | Não abre o `report.html` no final |
+
+> `python main.py` na raiz encaminha para `webtestai/main.py`. Os dois aceitam as mesmas opções.
+
+---
+
+## O plano de cenários (plano.json)
+
+A IA devolve um plano neste formato:
+
+```json
+{
+  "cenarios": [
+    {
+      "nome": "Login Invalido Mostra Erro",
+      "fluxo": "Login com senha errada deve mostrar mensagem de erro",
+      "tags": ["negativo"],
+      "passos": [
+        { "acao": "preencher", "elemento": "E1", "valor": "standard_user" },
+        { "acao": "preencher", "elemento": "E2", "valor": "senha_errada" },
+        { "acao": "clicar",    "elemento": "E3" },
+        { "acao": "verificar_texto", "valor": "do not match" }
+      ]
+    }
+  ],
+  "nao_cobertos": [
+    { "fluxo": "Finalizar pagamento", "motivo": "tela de pagamento não foi mapeada" }
+  ]
+}
+```
+
+Você pode **editar o `plano.json`** e regenerar o `.robot`, ou ajustar o escopo e rodar de novo.
+
+### Ações permitidas
+
+| Ação | Usa | Vira no Robot |
+|------|-----|---------------|
+| `abrir` | valor (URL ou caminho) | `Go To` + `Wait For Load State` |
+| `login` | — | keyword `Fazer Login` (do escopo) |
+| `clicar` | elemento | `Aguardar E Clicar` |
+| `preencher` | elemento + valor | `Preencher Campo` |
+| `selecionar` | elemento + valor | `Select Options By ... label` |
+| `marcar` / `desmarcar` | elemento | `Check Checkbox` / `Uncheck Checkbox` |
+| `pressionar` | valor (tecla) | `Keyboard Key press` |
+| `passar_mouse` | elemento | `Hover` |
+| `abrir_nova_aba` | elemento | `Abrir E Validar Nova Aba` |
+| `verificar_visivel` | elemento | `Wait For Elements State ... visible` |
+| `verificar_texto` | valor | `Get Text css=body *= valor` |
+| `verificar_url` | valor | `Get Url *= valor` |
+| `verificar_titulo` | valor | `Get Title *= valor` |
+
+### Regras do validador
+
+Um cenário é **descartado** (e listado em "Não coberto") quando:
+- cita um `uid` que não foi mapeado;
+- usa uma ação fora da lista;
+- tem uma ação que exige valor, mas sem valor;
+- usa `login` sem login configurado no escopo;
+- não tem nenhuma verificação (`verificar_*`).
 
 ---
 
 ## Elementos detectados
 
-O scraper usa JavaScript nativo via `page.evaluate()` para mapear **todos** os elementos interativos da página, independente da tag HTML usada. Detecta:
+O scraper executa JavaScript na página renderizada (`page.evaluate()`) e captura apenas elementos **visíveis**. Cópias escondidas, como o menu mobile, são descartadas antes da deduplicação.
 
-### Por tag HTML
-| Tag | Tipo detectado |
-|-----|---------------|
-| `<a>`, `<button>` | link, button |
-| `<input>`, `<select>`, `<textarea>` | input, select, textarea |
-| `<form>` | form |
-| `<details>`, `<summary>`, `<label>` | interactive |
+### Por tag e comportamento
 
-### Por atributos e comportamento
-| Critério de detecção | Tipo resultante |
-|---------------------|-----------------|
-| `role="button"` ou `role="link"` | button / link |
-| `role="menuitem"` | menu_item |
-| `role="tab"` | tab |
-| `role="checkbox"` / `"radio"` / `"switch"` | checkbox / radio / switch |
-| `onclick`, `ng-click`, `@click` | interactive |
-| `tabindex >= 0` | interactive |
-| `cursor: pointer` no CSS + texto visível | interactive |
-| `data-toggle`, `data-bs-toggle` | interactive |
+| Critério | Tipo resultante |
+|----------|-----------------|
+| `<a>`, `role="link"` | link |
+| `<button>`, `role="button"` | button |
+| `<input>`, `<select>`, `<textarea>` | input / select / textarea |
+| `role="tab"` / `"checkbox"` / `"radio"` / `"switch"` | tab / checkbox / radio / switch |
+| `role="menuitem"` ou dentro de menu | menu_item |
+| Dentro de `<nav>` / `<header>` | nav_item |
+| `onclick`, `ng-click`, `@click`, `tabindex>=0`, `cursor:pointer` + texto | interactive |
 
-### Por contexto na página
-Cada elemento recebe metadados de localização:
+`<label>` ligado a um campo não vira elemento próprio: o texto dele vai no campo `label`.
 
-| Campo | Detectado por |
-|-------|--------------|
-| `in_nav: true` | Dentro de `<nav>`, `[role="navigation"]`, `.navbar`, `.nav-list`, `.main-nav`, etc. |
-| `in_header: true` | Dentro de `<header>`, `.site-header`, `.top-header` |
-| `in_footer: true` | Dentro de `<footer>`, `.site-footer` |
-| `in_menu: true` | Dentro de `[role="menu"]`, `.dropdown-menu`, `.submenu` |
-| `opens_new_tab: true` | `target="_blank"` |
-| `has_js_event: true` | `onclick`, `ng-click`, `@click` presentes |
+### O que a IA recebe de cada elemento
+
+```json
+{ "uid": "E2", "tipo": "password", "label": "Senha", "name": "pass",
+  "form": "P1F1", "submit": true, "area": "menu", "nova_aba": true, "opcoes": ["SP", "RJ"] }
+```
+
+Campos vazios são omitidos para economizar tokens. O `elements.json` guarda o registro completo (xpath, css, id, data-testid, visibilidade etc.).
+
+### Prioridade
+
+| Prioridade | Elementos |
+|-----------|-----------|
+| high | campos e botões, tudo que está dentro de formulário |
+| medium | navegação, menus e links de conteúdo |
+| low | rodapé e demais elementos clicáveis |
+
+Itens de navbar e rodapé que se repetem em várias páginas são enviados uma vez só.
 
 ---
 
-## Estratégia de locators gerados
+## Estratégia de locators
 
-Os locators são gerados em ordem de estabilidade, priorizando seletores semânticos:
-
-```
-1. id               → id=login-button
-2. data-testid      → [data-testid="submit"]
-3. aria-label       → [aria-label="Fechar menu"]
-4. classes CSS      → button.btn-primary
-5. name             → input[name="email"]
-6. xpath com texto  → //button[normalize-space()='Login']
-```
-
-Na geração de testes, a IA usa adicionalmente **role selectors** do Playwright, que são os mais robustos para apps modernas:
+Quem escolhe o locator é o código (`WebElement.best_locator()` em `core/models.py`), nesta ordem:
 
 ```
-role=button[name="Login"]        → funciona seja <button>, <div> ou <span>
-role=link[name="Home"]           → exact match — não confunde "Home" com "Homepage"
-role=tab[name="Detalhes"]        → detecta tabs mesmo sem tag <tab>
+1. id            → id=login-button
+2. data-testid   → css=[data-testid="add-to-cart"]
+3. name          → css=input[name="email"]:visible >> nth=0
+4. aria-label    → css=[aria-label="Fechar menu"]:visible >> nth=0
+5. role + texto  → role=button[name="Entrar"] >> nth=0  /  role=link[name="Home"] >> nth=0
+6. texto exato   → xpath=(//span[normalize-space()="Produtos"])[1]
+7. classe CSS    → css=button.btn-primary:visible >> nth=0
+8. xpath         → xpath=(//div)[1]
+```
+
+`:visible` e `>> nth=0` evitam *strict mode violation* quando o mesmo seletor aparece mais de uma vez.
+
+No `.robot`, cada locator vira uma variável com o uid e um comentário:
+
+```robot
+${E1}    id=user-name                                  # Username
+${E3}    role=button[name="Login"] >> nth=0            # Login
 ```
 
 ---
 
 ## Relatórios gerados
 
-Cada execução cria uma pasta em `reports/` com o nome `dominio_YYYYMMDD_HHMMSS`:
+Cada execução cria uma pasta em `webtestai/reports/` com o nome `dominio_AAAAMMDD_HHMMSS`:
 
 ```
-reports/
-└── www_saucedemo_com_20260617_183000/
-    ├── elements.json     ← Todos os elementos extraídos da página
-    ├── scenarios.robot   ← Arquivo de testes gerado pela IA
-    ├── report.html       ← Relatório visual (abra no browser)
-    ├── log.html          ← Log detalhado de cada passo executado
-    └── output.xml        ← Saída XML do Robot Framework
+reports/www_saucedemo_com_20261128_131500/
+├── elements.json     ← elementos mapeados de todas as páginas (com uid)
+├── plano.json        ← o que a IA decidiu testar + fluxos não cobertos
+├── scenarios.robot   ← testes gerados a partir do plano
+├── report.html       ← relatório visual (verde = passou, vermelho = falhou)
+├── log.html          ← passo a passo de cada teste, com screenshot nas falhas
+└── output.xml        ← saída XML do Robot Framework
 ```
-
-### Como ler o relatório
-
-Abra `report.html` em qualquer browser. Você verá:
-
-- **Verde** — testes que passaram
-- **Vermelho** — testes que falharam, com a mensagem de erro
-- Clique em qualquer teste para expandir os passos executados
 
 ---
 
@@ -209,11 +377,15 @@ Abra `report.html` em qualquer browser. Você verá:
 
 | Variável | Padrão | Descrição |
 |----------|--------|-----------|
-| `GEMINI_API_KEY` | — | API key do Google Gemini (obrigatória para modo IA) |
-| `DEFAULT_BROWSER` | `chromium` | Browser padrão: `chromium`, `firefox` ou `webkit` |
-| `HEADLESS` | `true` | `true` = sem janela, `false` = browser visível |
-| `PAGE_TIMEOUT` | `30` | Segundos para aguardar o carregamento da página no scrape |
-| `MAX_ELEMENTS_PER_TYPE` | `40` | Máximo de elementos capturados por tipo |
+| `GEMINI_API_KEY` | — | API key do Gemini. Sem ela, usa o plano padrão (smoke) |
+| `AI_TEMPERATURE` | `0.2` | Criatividade da IA. Baixa = previsível. Não suba acima de 0.5 |
+| `DEFAULT_BROWSER` | `chromium` | `chromium`, `firefox` ou `webkit` |
+| `BROWSER_CHANNEL` | — | Canal do browser (ex: `chrome`, `msedge`) |
+| `HEADLESS` | `true` | `true` = sem janela |
+| `PAGE_TIMEOUT` | `30` | Segundos para carregar cada página no mapeamento |
+| `MAX_ELEMENTS_PER_TYPE` | `40` | Máximo de elementos por tipo, por página |
+
+O modelo (`AI_MODEL = gemini-2.5-flash`) e o limite de tokens (`AI_MAX_TOKENS`) ficam em `config/settings.py`.
 
 ---
 
@@ -222,174 +394,102 @@ Abra `report.html` em qualquer browser. Você verá:
 ```
 webtestai/                       ← raiz do repositório
 ├── README.md                    ← esta documentação
+├── main.py                      ← atalho para webtestai/main.py
 ├── run_interactive.py           ← runner com menu interativo
-├── .gitignore
 │
-└── webtestai/                   ← código principal da ferramenta
-    ├── main.py                  ← ponto de entrada CLI
-    ├── requirements.txt         ← dependências Python
+└── webtestai/                   ← código da ferramenta
+    ├── main.py                  ← ponto de entrada CLI (orquestra as etapas)
+    ├── escopo.yaml              ← escopo de exemplo (a diretriz da IA)
+    ├── requirements.txt
     │
     ├── config/
-    │   ├── settings.py          ← carrega variáveis do .env
+    │   ├── settings.py          ← carrega o .env
     │   ├── .env.example         ← modelo de configuração
-    │   └── .env                 ← sua config local (não commitar)
+    │   └── .env                 ← sua configuração (não commitar)
     │
     ├── core/
-    │   ├── models.py            ← dataclasses WebElement e PageScrapeResult
-    │   └── logger.py            ← output colorido com Rich
+    │   ├── models.py            ← WebElement (best_locator, for_ai) e PageScrapeResult
+    │   ├── scope.py             ← leitura do escopo.yaml + massa de dados padrão
+    │   └── logger.py            ← saída colorida (Rich)
     │
     ├── modules/
-    │   ├── scraper.py           ← módulo 1: detecção via JavaScript + fallback BeautifulSoup
-    │   ├── ai_generator.py      ← módulo 2: geração de testes via Gemini REST API
-    │   ├── executor.py          ← módulo 3: execução com Robot Framework
-    │   └── reporter.py          ← módulo 4: relatório e abertura no browser
+    │   ├── scraper.py           ← login automático + mapeamento multi-página
+    │   ├── ai_generator.py      ← plano (IA) → validação → .robot (código)
+    │   ├── executor.py          ← dry-run + execução Robot Framework
+    │   └── reporter.py          ← JSON de elementos, resumo e relatório
     │
-    └── reports/                 ← relatórios gerados (ignorado pelo git)
+    └── reports/                 ← saídas (ignorado pelo git)
 ```
 
 ---
 
 ## Modo sem IA
 
-Se não tiver a API key do Gemini ou quiser uma execução rápida, use `--no-ai`.
-O sistema gera um template básico com os elementos capturados:
-
 ```bash
-python webtestai/main.py https://seusite.com --no-ai
+python main.py --escopo webtestai/escopo.yaml --no-ai
 ```
 
-Os testes gerados verificam:
-- Carregamento da página e presença dos elementos essenciais
-- Funcionamento dos itens de navegação detectados
-- Validação de formulário com envio sem dados
+Também é usado automaticamente quando não há `GEMINI_API_KEY`. Gera um plano padrão com:
+- verificação do título e dos principais campos e botões visíveis da página inicial;
+- até 3 cenários de navegação pelo menu principal.
 
----
-
-## Dicas por tipo de site
-
-### Sites com navegação rica (React, Angular, Vue, Next.js)
-O scraper detecta automaticamente componentes customizados via `role`, `onclick` e `cursor:pointer`.
-Use `--only-scrape` para inspecionar o `elements.json` e validar a detecção antes de rodar os testes:
-```bash
-python webtestai/main.py https://meusite.com --only-scrape
-```
-
-### Sites com proteção anti-bot (Amazon, Mercado Livre, etc.)
-Use `--headed` — o browser visível reduz a detecção:
-```bash
-python webtestai/main.py https://www.amazon.com.br --headed
-```
-
-### Sites de login e formulários (sistemas internos, demos)
-Funcionam muito bem em headless. A IA gera automaticamente:
-- Teste de login com credenciais válidas
-- Teste com credenciais inválidas
-- Teste com campos obrigatórios vazios
-
-### Sites institucionais e portais públicos
-Funcionam sem problemas com as configurações padrão.
+O resultado passa pelo mesmo validador, gerador e dry-run do modo com IA.
 
 ---
 
 ## Solução de problemas
 
-### `UnicodeEncodeError` no terminal Windows
-O `settings.py` aplica UTF-8 automaticamente. Se ainda ocorrer:
-```bash
-set PYTHONIOENCODING=utf-8
-python webtestai/main.py https://seusite.com
+### "Não coberto: ... não foi mapeada"
+A IA não achou os elementos necessários. Adicione a URL da tela em `paginas_extras` ou confira se o login funcionou.
+
+### "Login automático falhou"
+A detecção não encontrou os campos. Informe no escopo:
+```yaml
+login:
+  usuario: meu.usuario
+  senha: minhaSenha
+  usuario_campo: "#username"
+  senha_campo: "#password"
+  botao_entrar: "button[type=submit]"
 ```
 
-### `networkidle atingiu timeout` (aviso em amarelo)
-Comportamento normal em sites com requisições contínuas (e-commerces, analytics).
-O scraper usa `domcontentloaded` como fallback automaticamente. Não afeta o funcionamento.
+### "Cenário descartado: elemento 'E99' não foi mapeado"
+A IA citou um elemento que não existe. Isso é esperado: o validador barrou o cenário. Se acontecer com frequência, deixe os fluxos do escopo mais específicos.
 
-### Poucos elementos capturados no `elements.json`
-- Use `--only-scrape` e abra o `elements.json` para inspecionar o que foi capturado
-- Se o site carrega conteúdo com atraso, aumente `PAGE_TIMEOUT` no `.env`
-- Use `--headed` para ver se o site exige login ou resolve um captcha
+### "Dry-run encontrou erros no .robot gerado"
+O `.robot` tem erro de sintaxe ou keyword. O erro aparece no terminal e o arquivo fica na pasta do relatório. Abra uma issue com o `plano.json`.
+
+### Teste falha em `verificar_texto`
+A mensagem real é diferente da que a IA supôs. Escreva o texto exato no fluxo do escopo ou edite o `plano.json`.
 
 ### Testes falhando com "strict mode violation"
-Ocorre quando um seletor como `text=Produtos` resolve para mais de um elemento.
-A IA gera locators mais precisos nas próximas execuções. Como contorno manual, edite o `scenarios.robot` adicionando `>> nth=0` ao seletor ou troque por `role=link[name="Produtos"]`.
+Raro, porque os locators já usam `>> nth=0`. Se acontecer, edite a variável `${E..}` no `scenarios.robot`.
 
-### `Suite contains no tests or tasks`
-O arquivo `.robot` foi gerado incompleto (limite de tokens atingido). Execute novamente ou aumente `AI_MAX_TOKENS` em `config/settings.py`.
+### Poucos elementos capturados
+Rode `--only-scrape` e abra o `elements.json`. Se o site demora para carregar, aumente `PAGE_TIMEOUT`. Use `--headed` para ver se há captcha ou bloqueio anti-bot.
 
-### Testes com assertions erradas
-A IA pode assumir textos de erro ou URLs que diferem do site real.
-Edite o `scenarios.robot` gerado e ajuste os valores esperados, ou execute novamente.
-
----
-
-## Exemplo de execução — site com navbar
-
-```
-╭──────────────────────────────────────────────────────────────────────────────╮
-│  WebTestAI                                                                   │
-│  Automação inteligente de testes web                                         │
-╰──────────────────────────────────────────────────────────────────────────────╯
-
-[ 1 ] Abrindo browser e carregando página
-  →  URL: https://books.toscrape.com
-  →  Browser: chromium | headless=True
-  ✓  Página carregada: All products | Books to Scrape - Sandbox
-
-[ 2 ] Inspecionando e classificando elementos
-  ✓  41 elementos capturados  (41 alta prioridade, 38 de navegação)
-  ●  link   //a   Books to Scrape
-  ●  link   //a   Home
-  ●  link   //a   Travel
-  ●  link   //a   Mystery
-  ●  link   //a   Historical Fiction
-  ...
-
-[ 3 ] Gerando cenários de teste com IA
-  →  Modelo: gemini-2.5-flash
-  →  Elementos: 41 total | 38 navegação | 0 formulário
-  ✓  Cenários salvos: scenarios.robot
-  →  Test cases gerados: ~29
-
-[ 4 ] Executando testes com Robot Framework
-  Testar Carregamento Inicial E Elementos Essenciais   | PASS |
-  Testar Navegação Principal Por Categorias            | PASS |
-  Testar Visualização Detalhes Do Primeiro Livro       | FAIL |
-  Testar Navegação De Paginação                        | FAIL |
-  Testar Acesso A URL Inexistente                      | FAIL |
-  5 tests, 2 passed, 3 failed
-
-[ 5 ] Resumo da execução
-  Página:  All products | Books to Scrape - Sandbox
-  URL:     https://books.toscrape.com/
-  Status dos testes: COM FALHAS ⚠
+### `UnicodeEncodeError` no Windows
+```bash
+set PYTHONIOENCODING=utf-8
 ```
 
----
-
-## Prompts da IA
-
-Os prompts estão em `webtestai/modules/ai_generator.py`:
-
-| Constante / Função | Descrição |
-|--------------------|-----------|
-| `SYSTEM_PROMPT` | Instruções fixas enviadas a cada chamada: role selectors, prevenção de strict mode violation, padrões para navbar/dropdown/modal/tab/SPA, keywords válidas e proibidas da Browser Library |
-| `_build_prompt()` | Prompt dinâmico com URL, título e elementos organizados por seção (navegação, formulários, botões, links, elementos interativos customizados) |
-
-Para personalizar os cenários gerados, edite o `SYSTEM_PROMPT` diretamente.
+### `Executable doesn't exist ... chrome-headless-shell`
+O browser do Robot Framework não foi instalado. Rode `rfbrowser init`.
 
 ---
 
-## Tecnologias utilizadas
+## Tecnologias
 
 | Tecnologia | Versão | Uso |
 |-----------|--------|-----|
-| Python | 3.9+ | Linguagem principal |
-| Playwright | 1.60+ | Renderização do browser e execução de JavaScript para detecção de elementos |
-| BeautifulSoup4 | 4.12+ | Fallback de parsing HTML quando a avaliação JS falha |
-| Robot Framework | 7.0+ | Execução dos testes gerados |
-| Browser Library | 20.0+ | Keywords Playwright dentro do Robot Framework |
-| Google Gemini 2.5 Flash | — | Geração de cenários de teste com IA (REST API, gratuito) |
-| Rich | 13.7+ | Output colorido e formatado no terminal |
+| Python | 3.10+ | Linguagem principal |
+| Playwright | 1.44+ | Login, renderização e mapeamento de elementos |
+| BeautifulSoup4 | 4.12+ | Fallback de parsing HTML |
+| PyYAML | 6.0+ | Leitura do escopo |
+| Robot Framework | 7.0+ | Execução dos testes |
+| Browser Library | 18.0+ | Keywords Playwright no Robot Framework |
+| Google Gemini 2.5 Flash | — | Planejamento dos cenários (REST API, JSON com schema) |
+| Rich | 13.7+ | Saída colorida no terminal |
 
 ---
 

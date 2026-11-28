@@ -12,12 +12,33 @@ from core import logger
 from config.settings import BROWSER_CHANNEL
 
 
+def dry_run(robot_file: Path, output_dir: Path) -> bool:
+    """
+    Valida o .robot sem abrir browser (sintaxe, keywords e variáveis).
+    Se falhar aqui, o problema é na geração — não adianta executar.
+    """
+    logger.info("Validando .robot com --dryrun...")
+    dry_dir = output_dir / "dryrun"
+    cmd = [sys.executable, "-m", "robot", "--dryrun", "--outputdir", str(dry_dir),
+           "--output", "NONE", "--report", "NONE", "--log", "NONE", "--console", "dotted",
+           str(robot_file)]
+    result = subprocess.run(cmd, cwd=str(output_dir), capture_output=True, text=True)
+    if result.returncode == 0:
+        logger.success("Dry-run OK: arquivo .robot válido")
+        return True
+    logger.error("Dry-run encontrou erros no .robot gerado:")
+    for line in (result.stdout + result.stderr).splitlines()[-25:]:
+        if line.strip():
+            logger.console.print(f"    [red]{line}[/red]")
+    return False
+
+
 def execute(robot_file: Path, output_dir: Path, browser: str = "chromium", headed: bool = False) -> bool:
     """
     Executa o arquivo .robot com Robot Framework.
     Retorna True se todos os testes passaram, False caso contrário.
     """
-    logger.step(4, "Executando testes com Robot Framework")
+    logger.step(5, "Executando testes com Robot Framework")
     logger.info(f"Arquivo: {robot_file.name}")
     logger.info(f"Saída:   {output_dir}")
 
