@@ -324,7 +324,7 @@ Um cenário é **descartado** (e listado em "Não coberto") quando:
 - usa uma ação fora da lista;
 - tem uma ação que exige valor, mas sem valor;
 - usa `login` sem login configurado no escopo;
-- não tem nenhuma verificação (`verificar_*`).
+- não tem nenhuma verificação (`verificar_*` ou `abrir_nova_aba`, que já confere a aba nova).
 
 ---
 

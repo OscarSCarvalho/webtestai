@@ -266,7 +266,9 @@ def validate_plan(plan: dict, result: PageScrapeResult, scope: dict) -> dict:
                 problems.append(f"passo {i}: 'login' usado mas o escopo não tem login")
         if not c.get("passos"):
             problems.append("sem passos")
-        elif not any(p.get("acao", "").startswith("verificar") for p in c["passos"]):
+        # abrir_nova_aba já confere que a aba nova abriu com uma página de verdade
+        elif not any(p.get("acao", "").startswith("verificar") or p.get("acao") == "abrir_nova_aba"
+                     for p in c["passos"]):
             problems.append("sem nenhuma verificação")
 
         if problems:
