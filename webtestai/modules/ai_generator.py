@@ -387,8 +387,12 @@ def _prepare_steps(passos: list, result: PageScrapeResult) -> list:
         el = result.by_uid(p["elemento"]) if p.get("elemento") else None
 
         if a == "selecionar" and el and el.tag != "select":
-            opt = next((o for o in result.elements if o.abre_com == el.uid and
-                        (o.text or "").strip().lower() == str(p.get("valor", "")).strip().lower()), None)
+            alvo = str(p.get("valor", "")).strip().lower()
+            same = lambda o: (o.text or "").strip().lower() == alvo
+            # opção deste campo; se não houver, opção com esse texto em OUTRO combo da mesma página
+            # (a IA às vezes escolhe o campo errado, ex: "English" no campo de país)
+            opt = next((o for o in result.elements if o.abre_com == el.uid and same(o)), None) or \
+                  next((o for o in result.elements if o.abre_com and o.page == el.page and same(o)), None)
             p = {"acao": "clicar", "elemento": opt.uid} if opt else {"acao": "_clicar_texto", "elemento": el.uid, "valor": p.get("valor", "")}
             a = p["acao"]
             el = result.by_uid(p["elemento"])

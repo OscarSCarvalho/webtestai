@@ -23,6 +23,11 @@ from config.settings import MAX_ELEMENTS_PER_TYPE, HEADLESS, PAGE_TIMEOUT, DEFAU
 _JS_EXTRACT = r"""
 (opts) => {
     opts = opts || {};
+    // Gatilhos que mostram conteúdo escondido ao clicar (abas, combos, multiselect)
+    const TRIGGER_Q = '[role="tab"], [data-toggle="tab"], [data-bs-toggle="tab"], .nav-tabs a, ' +
+                      '[role="combobox"], [aria-haspopup="listbox"], .select2-selection, ' +
+                      '[class*="multiselect"], [class*="MultiSelect"]';
+
     // <label> NÃO entra: é rótulo, não alvo. O texto dele vai no campo "label" do input.
     const INTERACTIVE_TAGS = new Set(['a', 'button', 'input', 'select', 'textarea', 'details', 'summary']);
     const INTERACTIVE_ROLES = new Set([
@@ -113,6 +118,9 @@ _JS_EXTRACT = r"""
 
         if (tag === 'label') return false;
         if (INTERACTIVE_TAGS.has(tag)) return true;
+        // Gatilho de aba/combo/multiselect: clicável mesmo sem texto, tabindex ou onclick
+        // (ex: caixa de idiomas do demo.automationtesting.in é um <div> "vazio")
+        try { if (el.matches(TRIGGER_Q) && !el.closest('select')) return true; } catch(e) {}
         if (role && INTERACTIVE_ROLES.has(role)) return true;
         if (el.hasAttribute('onclick')) return true;
         if (el.hasAttribute('ng-click') || el.hasAttribute('@click') || el.hasAttribute('v-on:click')) return true;
@@ -236,11 +244,8 @@ _JS_EXTRACT = r"""
     if (opts.mode === 'triggers') {
         const realLink = el => el.tagName === 'A' && el.getAttribute('href') &&
             !/^(#|javascript:)/i.test(el.getAttribute('href').trim());
-        const q = '[role="tab"], [data-toggle="tab"], [data-bs-toggle="tab"], .nav-tabs a, ' +
-                  '[role="combobox"], [aria-haspopup="listbox"], .select2-selection, ' +
-                  '[class*="multiselect"], [class*="MultiSelect"]';
         const out = [];
-        document.querySelectorAll(q).forEach(el => {
+        document.querySelectorAll(TRIGGER_Q).forEach(el => {
             if (!isVisible(el) || realLink(el)) return;
             if (['INPUT', 'SELECT', 'TEXTAREA'].includes(el.tagName) && el.getAttribute('role') !== 'combobox') return;
             const c = getCssSelector(el).css;
