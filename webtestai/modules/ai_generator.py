@@ -40,6 +40,8 @@ ACOES = {
     "pressionar":        "valor = tecla (Enter, Tab, Escape)",
     "passar_mouse":      "elemento",
     "abrir_nova_aba":    "elemento (link que abre nova aba) — valida e volta",
+    "aceitar_alerta":    "valor opcional = texto a digitar no prompt. Use ANTES do clique que abre o alerta",
+    "cancelar_alerta":   "sem valor. Use ANTES do clique que abre o alerta/confirm",
     "verificar_visivel": "elemento",
     "verificar_texto":   "valor = texto que deve aparecer na página",
     "verificar_valor":   "elemento + valor = conteúdo que o campo deve ter (valor vazio = campo limpo)",
@@ -86,8 +88,14 @@ REGRAS:
    ("Preencha este campo", "Inclua um @") NÃO é texto da página. A não ser que o escopo dê a
    mensagem exata, verifique que a página NÃO avançou: verificar_url com o caminho da página
    atual (ex: "Register") e/ou verificar_visivel do botão de envio.
-12. Elementos com "abre_com" ficam num SUBMENU ESCONDIDO que abre passando o mouse no uid
-   indicado. Basta usar "clicar" neles: o programa passa o mouse no menu automaticamente.
+12. Elementos com "abre_com" ficam ESCONDIDOS no início (submenu, aba, lista de opções de
+   um combo). Basta usar "clicar" neles: o programa abre o menu/aba/lista (uid indicado)
+   automaticamente. Para escolher uma opção de combo customizado, "clicar" na opção e
+   depois verificar_texto com o texto escolhido.
+13. ALERTAS do navegador (alert, confirm, prompt) não são elementos da página. Coloque
+   "aceitar_alerta" (com valor = texto, se for um prompt) ou "cancelar_alerta" ANTES do
+   clique que abre o alerta, e depois verifique o resultado na página (verificar_texto).
+14. Elementos com area "iframe" estão dentro de um iframe: use normalmente pelo uid.
 11. Para conferir o estado de campos use verificar_valor (valor vazio = campo limpo, ex:
    depois de um botão "Limpar/Refresh") e verificar_marcado / verificar_desmarcado para
    checkbox e radio.
@@ -327,6 +335,10 @@ def _step_to_robot(p: dict, result: PageScrapeResult) -> list:
             target = urljoin(result.url, target)
         return [f"Go To{SEP}{_rf(target)}", f"Wait For Load State{SEP}load{SEP}timeout=30s"]
     if a == "login":            return ["Fazer Login"]
+    if a == "aceitar_alerta":
+        extra = f"{SEP}prompt_input={val}" if p.get("valor") else ""
+        return [f"Handle Future Dialogs{SEP}action=accept{extra}"]
+    if a == "cancelar_alerta":  return [f"Handle Future Dialogs{SEP}action=dismiss"]
     if a == "clicar":           return [f"Aguardar E Clicar{SEP}{loc}"]
     if a == "preencher":        return [f"Preencher Campo{SEP}{loc}{SEP}{val}"]
     if a == "selecionar":       return [f"Wait For Elements State{SEP}{loc}{SEP}visible{SEP}timeout=10s",
@@ -340,6 +352,9 @@ def _step_to_robot(p: dict, result: PageScrapeResult) -> list:
     if a == "verificar_texto":  return [f"Get Text{SEP}css=body{SEP}*={SEP}{val}"]
     if a == "verificar_valor":
         v = _rf(p["valor"]) if p.get("valor") else "${EMPTY}"
+        el = result.by_uid(p["elemento"])
+        if el and el.tag == "select":     # <select>: confere a opção escolhida
+            return [f"Get Selected Options{SEP}{loc}{SEP}label{SEP}=={SEP}{v}"]
         return [f"Get Text{SEP}{loc}{SEP}=={SEP}{v}"]
     if a == "verificar_marcado":    return [f"Get Checkbox State{SEP}{loc}{SEP}=={SEP}checked"]
     if a == "verificar_desmarcado": return [f"Get Checkbox State{SEP}{loc}{SEP}=={SEP}unchecked"]
@@ -396,11 +411,16 @@ def build_robot(plan: dict, result: PageScrapeResult, scope: dict, output_path: 
         L.append(f"{SEP}[Documentation]{SEP}{_rf(c.get('fluxo', ''))}")
         if c.get("tags"):
             L.append(f"{SEP}[Tags]{SEP}" + SEP.join(c["tags"]))
+        prev = None
         for p in c["passos"]:
             el = result.by_uid(p["elemento"]) if p.get("elemento") else None
             if el and el.abre_com and p["acao"] in ("clicar", "abrir_nova_aba", "verificar_visivel"):
-                # item de submenu escondido: abre o menu antes
-                L.append(f"{SEP}Hover{SEP}${{{el.abre_com}}}")
+                ja_aberto = prev and prev.get("acao") == "clicar" and prev.get("elemento") == el.abre_com
+                if el.abre_modo == "clique" and not ja_aberto:
+                    L.append(f"{SEP}Aguardar E Clicar{SEP}${{{el.abre_com}}}")   # abre aba/lista
+                elif el.abre_modo != "clique":
+                    L.append(f"{SEP}Hover{SEP}${{{el.abre_com}}}")               # abre submenu
+            prev = p
             for line in _step_to_robot(p, result):
                 L.append(SEP + line)
         L.append("")

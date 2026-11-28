@@ -21,7 +21,8 @@ from config.settings import MAX_ELEMENTS_PER_TYPE, HEADLESS, PAGE_TIMEOUT, DEFAU
 # Detecta qualquer elemento interativo independente do tag HTML.
 
 _JS_EXTRACT = r"""
-() => {
+(opts) => {
+    opts = opts || {};
     // <label> NÃO entra: é rótulo, não alvo. O texto dele vai no campo "label" do input.
     const INTERACTIVE_TAGS = new Set(['a', 'button', 'input', 'select', 'textarea', 'details', 'summary']);
     const INTERACTIVE_ROLES = new Set([
@@ -227,6 +228,27 @@ _JS_EXTRACT = r"""
         return isVisible(host) ? host : null;
     }
 
+    // Modo "selector": devolve o seletor único de um elemento (usado para iframes)
+    if (opts.mode === 'selector') return getCssSelector(opts.el).css;
+
+    // Modo "triggers": elementos que, ao clicar, mostram conteúdo escondido
+    // (abas, combos customizados tipo select2, listas de seleção múltipla)
+    if (opts.mode === 'triggers') {
+        const realLink = el => el.tagName === 'A' && el.getAttribute('href') &&
+            !/^(#|javascript:)/i.test(el.getAttribute('href').trim());
+        const q = '[role="tab"], [data-toggle="tab"], [data-bs-toggle="tab"], .nav-tabs a, ' +
+                  '[role="combobox"], [aria-haspopup="listbox"], .select2-selection, ' +
+                  '[class*="multiselect"], [class*="MultiSelect"]';
+        const out = [];
+        document.querySelectorAll(q).forEach(el => {
+            if (!isVisible(el) || realLink(el)) return;
+            if (['INPUT', 'SELECT', 'TEXTAREA'].includes(el.tagName) && el.getAttribute('role') !== 'combobox') return;
+            const c = getCssSelector(el).css;
+            if (!out.includes(c)) out.push(c);
+        });
+        return out.slice(0, 15);
+    }
+
     const results   = [];
     const seenKeys  = new Set();
     const allEls    = document.querySelectorAll('*');
@@ -253,6 +275,14 @@ _JS_EXTRACT = r"""
         const role     = el.getAttribute('role') || null;
 
         if (tag === 'label') return;
+        // Contêiner que só embrulha um link/botão com o mesmo texto (li > a "English"): fica o de dentro
+        if (tag !== 'a' && tag !== 'button') {
+            const inner = el.querySelector('a, button');
+            if (inner && (inner.textContent || '').trim() === rawText) return;
+        }
+        // Lista/menu que só agrupa opções (a IA usa as opções, não a lista)
+        if (['listbox', 'menu', 'tree'].includes((role || '').toLowerCase()) &&
+            el.querySelector('[role="option"], [role="menuitem"], [role="treeitem"], li')) return;
 
         // Chave = seletor único. Antes era tag+texto, e campos sem texto e sem id
         // (Sobrenome, E-mail, Telefone...) eram descartados como "duplicados".
@@ -269,7 +299,7 @@ _JS_EXTRACT = r"""
             tag:           tag,
             role:          role,
             element_type:  elementType,
-            text:          rawText || null,
+            text:          (tag === 'select' ? null : (rawText || null)),
             id:            id,
             name:          el.getAttribute('name')        || null,
             placeholder:   el.getAttribute('placeholder') || null,
@@ -303,7 +333,7 @@ _JS_EXTRACT = r"""
                            : null),
             // opções do <select> nativo para IA gerar Select Options By com valores reais
             options:       (tag === 'select'
-                           ? Array.from(el.options).slice(0, 10).map(o => o.text.trim()).filter(t => t && t.length > 0)
+                           ? Array.from(el.options).slice(0, 200).map(o => o.text.trim()).filter(t => t && t.length > 0)
                            : null),
         });
     });
@@ -377,6 +407,66 @@ def _do_login(page, login: dict) -> dict:
             "botao": login.get("botao_entrar")}
 
 
+def _expand_hidden(page, base_raw: list) -> list:
+    """
+    Clica em abas, combos customizados (select2) e listas de seleção múltipla e
+    captura o que aparece. Cada item novo ganha abre_com = seletor do gatilho e
+    abre_modo = "clique" (o .robot clica no gatilho antes de usar o item).
+    """
+    try:
+        triggers = page.evaluate(_JS_EXTRACT, {"mode": "triggers"})
+    except Exception:
+        return []
+    seen = {r.get("css_selector") for r in base_raw}
+    found = []
+    start_url = page.url
+    for trig in triggers:
+        try:
+            page.locator(f"css={trig}").first.click(timeout=2000)
+            page.wait_for_timeout(400)
+            if page.url.split("#")[0] != start_url.split("#")[0]:     # navegou: volta e ignora
+                _goto(page, start_url)
+                continue
+            for r in page.evaluate(_JS_EXTRACT):
+                css = r.get("css_selector")
+                if css in seen or not r.get("is_visible", True) or r.get("abre_com_css"):
+                    continue
+                seen.add(css)
+                r["abre_com_css"], r["abre_modo"] = trig, "clique"
+                found.append(r)
+            page.keyboard.press("Escape")
+            page.wait_for_timeout(150)
+        except Exception:
+            continue
+    if found:
+        logger.info(f"Itens que aparecem após clique (abas/listas): {len(found)}")
+    return found
+
+
+def _scrape_frames(page) -> list:
+    """Mapeia elementos dentro de iframes visíveis (até 5). Locator vira 'iframe >>> campo'."""
+    found = []
+    for frame in page.frames[1:6]:
+        try:
+            fe = frame.frame_element()
+            if not fe.is_visible():
+                continue
+            chain, f = [], frame
+            while f.parent_frame is not None:                 # iframe dentro de iframe
+                el = f.frame_element()
+                chain.insert(0, "css=" + f.parent_frame.evaluate(_JS_EXTRACT, {"mode": "selector", "el": el}))
+                f = f.parent_frame
+            prefix = " >>> ".join(chain)
+            for r in frame.evaluate(_JS_EXTRACT):
+                r["frame"] = prefix
+                found.append(r)
+        except Exception:
+            continue
+    if found:
+        logger.info(f"Elementos dentro de iframes: {len(found)}")
+    return found
+
+
 def scrape(
     url: str,
     browser_name: Optional[str] = None,
@@ -425,6 +515,8 @@ def scrape(
             except Exception as exc:
                 logger.warning(f"Extração JS falhou ({exc}), usando fallback HTML")
                 raw = _fallback_html_extract(page)
+            raw += _expand_hidden(page, raw)
+            raw += _scrape_frames(page)
             pages_raw.append((page.url, page.title(), raw))
             logger.success(f"Página mapeada: {page.title() or page.url}  ({len(raw)} elementos brutos)")
 
@@ -465,8 +557,9 @@ def scrape(
                 hidden += 1
                 continue
             # submenu escondido que repete um item visível (menu mobile, por ex.) não interessa
-            if raw.get("abre_com_css") and any(
-                r.get("is_visible", True) and r.get("text") == raw.get("text") and r.get("href") == raw.get("href")
+            if raw.get("abre_com_css") and not raw.get("is_visible", True) and any(
+                r is not raw and r.get("is_visible", True) and not r.get("abre_com_css")
+                and r.get("text") == raw.get("text") and r.get("href") == raw.get("href")
                 for r in raw_list
             ):
                 continue
@@ -500,8 +593,10 @@ def scrape(
                 priority      = raw.get("priority", Priority.MEDIUM),
                 role          = raw.get("role"),
                 data_testid   = raw.get("data_testid"),
-                is_visible    = not raw.get("abre_com_css"),
+                is_visible    = not raw.get("abre_com_css"),   # item de submenu/aba/lista = escondido no início
                 abre_com      = raw.get("abre_com_css"),   # trocado pelo uid do gatilho logo abaixo
+                abre_modo     = raw.get("abre_modo", "hover"),
+                frame         = raw.get("frame"),
                 is_enabled    = raw.get("is_enabled", True),
                 opens_new_tab = raw.get("opens_new_tab", False),
                 has_js_event  = raw.get("has_onclick", False),
@@ -527,7 +622,8 @@ def scrape(
     # liga cada item de submenu ao uid do elemento que abre o menu (mesma página)
     for e in elements:
         if e.abre_com:
-            trig = next((t for t in elements if t.page == e.page and t.css_selector == e.abre_com), None)
+            trig = next((t for t in elements if t.page == e.page and t.css_selector == e.abre_com
+                         and t.frame == e.frame), None)
             e.abre_com = trig.uid if trig else None
             if not trig:
                 e.is_visible = False

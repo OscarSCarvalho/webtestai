@@ -64,13 +64,20 @@ class WebElement:
     in_dialog:     bool = False
     page:          str = ""                # URL da página onde o elemento foi capturado
     is_submit:     bool = False            # botão de envio do formulário
-    abre_com:      Optional[str] = None    # uid do elemento que abre o submenu (passar o mouse)
+    abre_com:      Optional[str] = None    # uid do elemento que abre o submenu/aba/lista
+    abre_modo:     str = "hover"           # "hover" (passar o mouse) ou "clique"
+    frame:         Optional[str] = None    # seletor do iframe onde o elemento está (ex: css=#singleframe)
     css_kind:      str = "attr"            # "attr" = seletor único por atributo | "path" = caminho na árvore
 
     def to_dict(self) -> dict:
         return asdict(self)
 
     def best_locator(self) -> str:
+        """Locator final; dentro de iframe vira 'css=iframe >>> locator'."""
+        inner = self._locator()
+        return f"{self.frame} >>> {inner}" if self.frame else inner
+
+    def _locator(self) -> str:
         """
         Retorna o locator mais estável disponível (formato Browser Library).
         Quem escolhe o locator é o CÓDIGO, não a IA — assim ela não inventa seletor.
@@ -85,8 +92,10 @@ class WebElement:
             return f"css={self.css_selector}"
         name = (self.text or "").strip()
         if name and len(name) < 60 and "\n" not in name:
-            if self.element_type == "link" or self.role == "link":
+            if (self.element_type == "link" and self.href) or self.role == "link":
                 return f'role=link[name="{q(name)}"] >> nth=0'
+            if self.tag == "a":       # <a> sem href não tem papel de "link" para o navegador
+                return f'xpath=(//a[normalize-space()="{q(name)}"])[1]'
             if self.element_type == "button" or self.role == "button":
                 return f'role=button[name="{q(name)}"] >> nth=0'
         if self.css_selector:
@@ -109,7 +118,8 @@ class WebElement:
             "submit": self.is_submit or None,
             "nova_aba": self.opens_new_tab or None,
             "abre_com": self.abre_com,
-            "area": ("menu" if self.in_nav or self.in_menu else
+            "area": ("iframe" if self.frame else
+                     "menu" if self.in_nav or self.in_menu else
                      "modal" if self.in_dialog else
                      "rodape" if self.in_footer else
                      "cabecalho" if self.in_header else None),

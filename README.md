@@ -302,9 +302,11 @@ Você pode **editar o `plano.json`** e regenerar o `.robot`, ou ajustar o escopo
 | `pressionar` | valor (tecla) | `Keyboard Key press` |
 | `passar_mouse` | elemento | `Hover` |
 | `abrir_nova_aba` | elemento | `Abrir E Validar Nova Aba` |
+| `aceitar_alerta` | valor opcional (texto do prompt) — **antes** do clique que abre o alerta | `Handle Future Dialogs action=accept prompt_input=...` |
+| `cancelar_alerta` | — **antes** do clique que abre o alerta/confirm | `Handle Future Dialogs action=dismiss` |
 | `verificar_visivel` | elemento | `Wait For Elements State ... visible` |
 | `verificar_texto` | valor | `Get Text css=body *= valor` |
-| `verificar_valor` | elemento + valor (vazio = campo limpo) | `Get Text ... == valor` |
+| `verificar_valor` | elemento + valor (vazio = campo limpo) | `Get Text ... == valor` (em `<select>`: `Get Selected Options ... label == valor`) |
 | `verificar_marcado` / `verificar_desmarcado` | elemento | `Get Checkbox State ... == checked/unchecked` |
 | `verificar_url` | valor | `Get Url *= valor` |
 | `verificar_titulo` | valor | `Get Title *= valor` |
@@ -380,6 +382,19 @@ O scraper testa candidatos **dentro do navegador** e fica com o primeiro seletor
 No `.robot` vira `id=...`, `css=...` ou, para links e botões sem atributo único, `role=link[name="..."]`.
 
 O rótulo de cada campo é descoberto mesmo quando o site não liga o `<label>` ao `<input>` (comum em Angular/Bootstrap): o scraper procura o rótulo ao lado (checkbox/rádio) e no grupo do formulário (`.form-group`). Rótulos não viram elementos próprios, para a IA não tentar digitar neles.
+
+### Conteúdo escondido e iframes
+
+| Situação | Como o scraper mapeia | No `.robot` |
+|----------|----------------------|-------------|
+| Submenu que abre passando o mouse (*SwitchTo → Windows*) | item com `abre_com` = menu, modo `hover` | `Hover` no menu antes do clique |
+| Abas (`role=tab`, `data-toggle=tab`) | clica em cada aba e captura o que aparece; `abre_com` = aba, modo `clique` | clica na aba antes |
+| Combos customizados (select2, `role=combobox`) e listas de seleção múltipla | clica no campo e captura as opções que aparecem | clica no campo antes de clicar na opção |
+| `<select>` comum | todas as opções (até 200) vão para a IA | `Select Options By ... label` |
+| Iframes visíveis (até 5, inclusive iframe dentro de iframe) | elementos com `frame` = seletor do iframe | `css=#frame >>> seletor` |
+| Alertas do navegador (alert/confirm/prompt) | não são elementos da página | ações `aceitar_alerta` / `cancelar_alerta` |
+
+Links sem `href` e itens de lista sem atributo único usam o **texto** como seletor (`xpath=(//li[normalize-space()="India"])[1]`), que resiste a mudança de ordem.
 
 **Submenus escondidos** (ex: *SwitchTo → Windows*, que só aparece passando o mouse) também são mapeados, com o campo `abre_com` apontando para o item que abre o menu. A IA só precisa mandar `clicar` no item: o `.robot` faz `Hover` no menu automaticamente antes do clique.
 
