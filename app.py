@@ -481,4 +481,11 @@ if plan:
                                         mime="text/html" if n.endswith(".html") else "text/plain")
             st.caption(f"Arquivos em: {run_dir}")
         else:
-            st.warning("A execução terminou sem gerar resultado. Veja o log da execução acima.")
+            st.warning("A execução terminou sem gerar resultado: o framework parou antes de rodar os testes. "
+                       "A causa costuma estar no final do log abaixo.", icon=":material/warning:")
+            logf = run_dir / "execucao.log"
+            if logf.exists():
+                txt = logf.read_text(encoding="utf-8", errors="replace")
+                st.code("\n".join(txt.splitlines()[-40:]) or "(log vazio)", language=None)
+                st.download_button("Log da execução", txt.encode("utf-8"), file_name="execucao.log",
+                                   icon=":material/terminal:", mime="text/plain")
