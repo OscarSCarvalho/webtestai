@@ -98,10 +98,17 @@ def execute(robot_file: Path, output_dir: Path, browser: str = "chromium", heade
 CYPRESS_RUNNER = Path(__file__).parent.parent / "cypress_runner"
 
 
+CYPRESS_CLI = CYPRESS_RUNNER / "node_modules" / "cypress" / "bin" / "cypress"
+
+
+def _node() -> str | None:
+    """Caminho do Node.js (no Windows prefere node.exe)."""
+    return shutil.which("node.exe") or shutil.which("node") if os.name == "nt" else shutil.which("node")
+
+
 def cypress_installed() -> bool:
     """Cypress roda a partir de webtestai/cypress_runner (npm install feito uma vez)."""
-    bin_dir = CYPRESS_RUNNER / "node_modules" / ".bin"
-    return shutil.which("npx") is not None and ((bin_dir / "cypress").exists() or (bin_dir / "cypress.cmd").exists())
+    return _node() is not None and CYPRESS_CLI.exists()
 
 
 def validate(framework: str, test_file: Path, output_dir: Path) -> bool:
@@ -120,7 +127,7 @@ def validate(framework: str, test_file: Path, output_dir: Path) -> bool:
             logger.console.print(f"    [red]{line}[/red]")
         return False
     if framework == "cypress":
-        node = shutil.which("node")
+        node = _node()
         if not node:
             logger.warning("Node.js não encontrado: arquivo Cypress gerado, mas não validado.")
             return True
@@ -165,7 +172,9 @@ def build_run(framework: str, test_file: Path, output_dir: Path, browser: str = 
                 if st.startswith("it(") and not any(json.dumps(n, ensure_ascii=False) in st for n in only):
                     content = content.replace(line, line.replace("it(", "it.skip(", 1))
         spec.write_text(content, encoding="utf-8")
-        cmd = [shutil.which("npx"), "cypress", "run", "--spec", "cypress/e2e/cenarios.cy.js",
+        # Chama o Node direto com o CLI do Cypress (sem npx): no Windows o "npx" achado pelo
+        # Git Bash é um script de Linux e dava "WinError 193 não é um aplicativo Win32 válido"
+        cmd = [_node(), str(CYPRESS_CLI), "run", "--spec", "cypress/e2e/cenarios.cy.js",
                "--reporter", "junit",
                "--reporter-options", f"mochaFile={output_dir / 'junit.xml'},toConsole=false",
                "--config", f"screenshotsFolder={output_dir / 'screenshots'},video=false"]

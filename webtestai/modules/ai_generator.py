@@ -92,6 +92,9 @@ REGRAS:
    um combo). Basta usar "clicar" neles: o programa abre o menu/aba/lista (uid indicado)
    automaticamente. "selecionar" é SÓ para tipo "select". Para combo customizado, "clicar" na opção e
    depois verificar_texto com o texto escolhido.
+15. Para provar que uma página ABRIU (ex: "deve abrir a página de resumo"), use verificar_url
+   com o caminho esperado (ex: "checkout-step-two"). A página de destino NÃO precisa estar
+   mapeada para isso: não coloque esse fluxo em "nao_cobertos" por esse motivo.
 13. ALERTAS do navegador (alert, confirm, prompt) não são elementos da página. Coloque
    "aceitar_alerta" (com valor = texto, se for um prompt) ou "cancelar_alerta" ANTES do
    clique que abre o alerta, e depois verifique o resultado na página (verificar_texto).
