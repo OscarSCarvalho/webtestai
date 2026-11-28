@@ -16,6 +16,15 @@ from rich import box
 console = Console()
 
 
+def ask_scope() -> str | None:
+    default = PROJECT_ROOT / "webtestai" / "escopo.yaml"
+    path = Prompt.ask(
+        "\n[bold cyan]Arquivo de escopo[/bold cyan] [dim](Enter = escopo.yaml, '-' = sem escopo)[/dim]",
+        default=str(default) if default.exists() else "-",
+    ).strip()
+    return None if path in ("-", "") else path
+
+
 def ask_url() -> str:
     while True:
         url = Prompt.ask("\n[bold cyan]URL do site a testar[/bold cyan]").strip()
@@ -34,8 +43,9 @@ def ask_options() -> dict:
     console.print("  [bold cyan] [2][/bold cyan] Testes completos com IA  + headless (sem UI)")
     console.print("  [bold yellow][3][/bold yellow] Testes sem IA (template padrão) + browser visível")
     console.print("  [bold blue] [4][/bold blue] Apenas capturar elementos da página")
+    console.print("  [bold magenta][5][/bold magenta] Só gerar o plano e o .robot (revisar antes de rodar)")
 
-    mode = Prompt.ask("\n  Escolha", choices=["1", "2", "3", "4"], default="1")
+    mode = Prompt.ask("\n  Escolha", choices=["1", "2", "3", "4", "5"], default="1")
 
     browser = Prompt.ask(
         "  Browser",
@@ -47,6 +57,7 @@ def ask_options() -> dict:
         "headed":      mode in ("1", "3"),
         "no_ai":       mode == "3",
         "only_scrape": mode == "4",
+        "so_plano":    mode == "5",
         "browser":     browser,
     }
 
@@ -60,8 +71,9 @@ def main():
         padding=(0, 2),
     ))
 
-    url  = ask_url()
-    opts = ask_options()
+    escopo = ask_scope()
+    url    = None if escopo else ask_url()   # com escopo, a URL vem do arquivo
+    opts   = ask_options()
 
     console.print("\n[bold]Iniciando...[/bold]")
     console.rule()
@@ -73,6 +85,8 @@ def main():
         headed      = opts["headed"],
         no_ai       = opts["no_ai"],
         only_scrape = opts["only_scrape"],
+        so_plano    = opts["so_plano"],
+        escopo      = escopo,
     )
 
 

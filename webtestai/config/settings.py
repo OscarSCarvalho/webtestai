@@ -35,3 +35,4 @@ REPORTS_DIR.mkdir(exist_ok=True)
 # ── AI Model ─────────────────────────────────────────
 AI_MODEL      = "gemini-2.5-flash"
 AI_MAX_TOKENS = 32768
+AI_TEMPERATURE: float = float(os.getenv("AI_TEMPERATURE", "0.2"))  # baixa = previsível, alta = criativo/aleatório

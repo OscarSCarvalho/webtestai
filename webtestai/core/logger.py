@@ -4,6 +4,7 @@ from rich.console import Console
 from rich.panel import Panel
 from rich.text import Text
 from rich import print as rprint
+from rich.markup import escape
 
 console = Console(highlight=False, emoji=True, legacy_windows=False)
 
@@ -40,7 +41,7 @@ def error(message: str):
 def element_row(priority: str, el_type: str, locator: str, extra: str = ""):
     icons = {"high": "[red]●[/red]", "medium": "[yellow]●[/yellow]", "low": "[dim]●[/dim]"}
     icon = icons.get(priority, "○")
-    console.print(f"  {icon}  [dim]{el_type:10}[/dim]  {locator}  [dim]{extra}[/dim]")
+    console.print(f"  {icon}  [dim]{el_type:10}[/dim]  {escape(locator)}  [dim]{escape(extra)}[/dim]")
 
 
 def divider(label: str = ""):

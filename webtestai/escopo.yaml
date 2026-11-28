@@ -1,0 +1,59 @@
+# ══════════════════════════════════════════════════════════════════
+# ESCOPO DO TESTE — é a "diretriz" da IA.
+# A IA só cria cenários para o que estiver aqui. Quanto mais claro, melhor.
+# Copie este arquivo para cada sistema (ex: escopo_saucedemo.yaml).
+# ══════════════════════════════════════════════════════════════════
+
+url: https://www.saucedemo.com
+
+# O que este sistema faz e o que você quer validar (1 a 3 frases)
+objetivo: >
+  Loja virtual. Validar login, adição de produto ao carrinho e
+  início do checkout.
+
+# Um fluxo por linha, em português normal. Cada um vira pelo menos 1 cenário.
+fluxos:
+  - Login com usuário e senha válidos deve abrir a lista de produtos
+  - Login com senha errada deve mostrar mensagem de erro
+  - Login sem preencher nada deve mostrar mensagem de campo obrigatório
+  - Adicionar um produto ao carrinho e conferir que o contador do carrinho mostra 1
+  - Abrir o carrinho e clicar em Checkout deve abrir o formulário de dados do cliente
+
+# O que a IA NÃO deve testar
+fora_do_escopo:
+  - Links de redes sociais
+  - Rodapé
+
+# Login (opcional). Apague o bloco se o sistema não tiver login.
+# Os campos são detectados sozinhos; só preencha usuario_campo / senha_campo /
+# botao_entrar se a detecção falhar (formato Playwright, ex: "#user-name").
+login:
+  usuario: standard_user
+  senha: secret_sauce
+  # url: https://site.com/login
+
+# Outras páginas para mapear além da inicial (opcional, acessadas após o login)
+paginas_extras:
+  - https://www.saucedemo.com/cart.html
+
+# Limite de cenários gerados
+max_cenarios: 8
+
+# Massa de dados usada nos formulários (vira ${NOME}, ${EMAIL}... no .robot)
+massa_de_dados:
+  login: oscar.carvalho
+  senha: Teste@1234
+  empresa: Athos Tecnologia
+  cnpj: 62.055.397/0001-76
+  nome: Oscar
+  sobrenome: Carvalho
+  cpf: 137.208.120-81
+  endereco: Rua Amaixeiras, 621
+  cep: 06700-000
+  email: teste@athostecnologia.com.br
+  email_corporativo: contato@athostecnologia.com.br
+  celular: "11941313160"
+  sexo: Masculino
+  valor: "100,00"
+  estado: SP
+  cidade: Cotia

@@ -28,7 +28,7 @@ def print_summary(result: PageScrapeResult, report_dir: Path, passed: bool) -> N
     medium = len([e for e in result.elements if e.priority == "medium"])
     low    = len([e for e in result.elements if e.priority == "low"])
 
-    logger.step(5, "Resumo da execução")
+    logger.step(6, "Resumo da execução")
     logger.console.print()
     logger.console.print(f"  [bold]Página:[/bold]   {result.title}")
     logger.console.print(f"  [bold]URL:[/bold]       {result.url}")
@@ -40,6 +40,7 @@ def print_summary(result: PageScrapeResult, report_dir: Path, passed: bool) -> N
     logger.console.print()
     logger.console.print(f"  Relatórios em: [cyan]{report_dir}[/cyan]")
     logger.console.print(f"    → elements.json")
+    logger.console.print(f"    → plano.json  (o que a IA decidiu testar)")
     logger.console.print(f"    → scenarios.robot")
     logger.console.print(f"    → report.html")
     logger.console.print(f"    → log.html")
