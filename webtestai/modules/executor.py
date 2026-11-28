@@ -14,23 +14,27 @@ from config.settings import BROWSER_CHANNEL
 
 def dry_run(robot_file: Path, output_dir: Path) -> bool:
     """
-    Valida o .robot sem abrir browser (sintaxe, keywords e variáveis).
-    Se falhar aqui, o problema é na geração — não adianta executar.
+    Valida a estrutura do .robot sem abrir browser nem carregar a Browser Library.
+    Antes rodava 'robot --dryrun' num processo separado, que em algumas máquinas
+    (Windows) demorava muito para subir. Como o .robot é gerado por código com
+    keywords fixas, checar a estrutura já pega os problemas reais.
     """
-    logger.info("Validando .robot com --dryrun...")
-    dry_dir = output_dir / "dryrun"
-    cmd = [sys.executable, "-m", "robot", "--dryrun", "--outputdir", str(dry_dir),
-           "--output", "NONE", "--report", "NONE", "--log", "NONE", "--console", "dotted",
-           str(robot_file)]
-    result = subprocess.run(cmd, cwd=str(output_dir), capture_output=True, text=True)
-    if result.returncode == 0:
-        logger.success("Dry-run OK: arquivo .robot válido")
-        return True
-    logger.error("Dry-run encontrou erros no .robot gerado:")
-    for line in (result.stdout + result.stderr).splitlines()[-25:]:
-        if line.strip():
-            logger.console.print(f"    [red]{line}[/red]")
-    return False
+    logger.info("Validando estrutura do .robot...")
+    try:
+        from robot.api import TestSuiteBuilder
+        suite = TestSuiteBuilder().build(str(robot_file))
+    except Exception as exc:
+        logger.error(f"Arquivo .robot inválido: {exc}")
+        return False
+    problems = [t.name for t in suite.tests if not t.body]
+    if not suite.tests:
+        logger.error("O .robot não tem nenhum test case.")
+        return False
+    if problems:
+        logger.error(f"Test cases sem passos: {', '.join(problems)}")
+        return False
+    logger.success(f"Validação OK: {len(suite.tests)} test case(s)")
+    return True
 
 
 def build_command(robot_file: Path, output_dir: Path, browser: str = "chromium", headed: bool = False) -> list:

@@ -12,7 +12,7 @@ from typing import Optional
 sys.path.insert(0, str(Path(__file__).parent.parent))
 from core.models import WebElement, PageScrapeResult, Priority, ElementType
 from core import logger
-from config.settings import MAX_ELEMENTS_PER_TYPE, HEADLESS, PAGE_TIMEOUT, DEFAULT_BROWSER
+from config.settings import MAX_ELEMENTS_PER_TYPE, HEADLESS, PAGE_TIMEOUT, DEFAULT_BROWSER, SCRAPE_IDLE_WAIT
 
 
 # ── JavaScript de extração completa ──────────────────────────────────────────
@@ -261,10 +261,12 @@ def _goto(page, url: str) -> None:
         logger.warning(f"Falha ao carregar {url}: {str(exc)[:100]}. Continuando com o que carregou.")
     # Aguarda frameworks JS (React/Vue/Angular) hidratarem
     try:
-        page.wait_for_load_state("networkidle", timeout=8_000)
+        # Sites como Amazon nunca ficam "networkidle" (anúncios, rastreamento, vídeo).
+        # Antes esperava 8s por página; agora no máximo SCRAPE_IDLE_WAIT (padrão 3s).
+        page.wait_for_load_state("networkidle", timeout=SCRAPE_IDLE_WAIT * 1000)
     except PWTimeout:
         pass
-    page.wait_for_timeout(1500)
+    page.wait_for_timeout(700)
 
 
 def _do_login(page, login: dict) -> dict:
@@ -302,10 +304,10 @@ def _do_login(page, login: dict) -> dict:
     else:
         page.locator(pass_sel).first.press("Enter")
     try:
-        page.wait_for_load_state("networkidle", timeout=10_000)
+        page.wait_for_load_state("networkidle", timeout=SCRAPE_IDLE_WAIT * 1000)
     except Exception:
         pass
-    page.wait_for_timeout(1500)
+    page.wait_for_timeout(700)
 
     logger.success(f"Login realizado → {page.url}")
     return {"usuario": f"css={user_sel}", "senha": f"css={pass_sel}",

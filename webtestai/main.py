@@ -137,6 +137,7 @@ def main(
 
     if so_plano:
         logger.success(f"Modo --so-plano: revise {report_dir / 'plano.json'} e {robot_file.name}")
+        logger.elapsed()
         return
 
     passed = execute(
@@ -148,6 +149,7 @@ def main(
 
     # ── Módulo 4: Relatório ───────────────────────────────────────────────────
     print_summary(scrape_result, report_dir, passed)
+    logger.elapsed()
 
     if not no_report:
         open_report(report_dir)
