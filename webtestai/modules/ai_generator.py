@@ -90,7 +90,7 @@ REGRAS:
    atual (ex: "Register") e/ou verificar_visivel do botão de envio.
 12. Elementos com "abre_com" ficam ESCONDIDOS no início (submenu, aba, lista de opções de
    um combo). Basta usar "clicar" neles: o programa abre o menu/aba/lista (uid indicado)
-   automaticamente. Para escolher uma opção de combo customizado, "clicar" na opção e
+   automaticamente. "selecionar" é SÓ para tipo "select". Para combo customizado, "clicar" na opção e
    depois verificar_texto com o texto escolhido.
 13. ALERTAS do navegador (alert, confirm, prompt) não são elementos da página. Coloque
    "aceitar_alerta" (com valor = texto, se for um prompt) ou "cancelar_alerta" ANTES do
@@ -340,6 +340,9 @@ def _step_to_robot(p: dict, result: PageScrapeResult) -> list:
         return [f"Handle Future Dialogs{SEP}action=accept{extra}"]
     if a == "cancelar_alerta":  return [f"Handle Future Dialogs{SEP}action=dismiss"]
     if a == "clicar":           return [f"Aguardar E Clicar{SEP}{loc}"]
+    if a == "_clicar_texto":    # combo customizado sem opção mapeada: abre e clica pelo texto
+        return [f"Aguardar E Clicar{SEP}{loc}",
+                f'Aguardar E Clicar{SEP}text="{p.get("valor", "")}" >> visible=true >> nth=0']
     if a == "preencher":        return [f"Preencher Campo{SEP}{loc}{SEP}{val}"]
     if a == "selecionar":       return [f"Wait For Elements State{SEP}{loc}{SEP}visible{SEP}timeout=10s",
                                         f"Select Options By{SEP}{loc}{SEP}label{SEP}{val}"]
@@ -363,9 +366,57 @@ def _step_to_robot(p: dict, result: PageScrapeResult) -> list:
     raise ValueError(f"Ação desconhecida: {a}")
 
 
+
+def _norm(u: str) -> str:
+    return (u or "").split("#")[0].rstrip("/")
+
+
+def _prepare_steps(passos: list, result: PageScrapeResult) -> list:
+    """
+    Ajustes determinísticos antes de virar Robot:
+    1. Navegação automática: se o passo usa um elemento de OUTRA página e sabemos onde
+       estamos, insere "abrir" para a página certa (a IA às vezes esquece).
+    2. "selecionar" num combo customizado (não <select>) vira clique na opção.
+    """
+    out = []
+    first = result.pages[0]["url"] if result.pages else result.url
+    current = first
+    for p in passos:
+        p = dict(p)
+        a = p["acao"]
+        el = result.by_uid(p["elemento"]) if p.get("elemento") else None
+
+        if a == "selecionar" and el and el.tag != "select":
+            opt = next((o for o in result.elements if o.abre_com == el.uid and
+                        (o.text or "").strip().lower() == str(p.get("valor", "")).strip().lower()), None)
+            p = {"acao": "clicar", "elemento": opt.uid} if opt else {"acao": "_clicar_texto", "elemento": el.uid, "valor": p.get("valor", "")}
+            a = p["acao"]
+            el = result.by_uid(p["elemento"])
+
+        if a == "abrir":
+            current = p["valor"] if p["valor"].startswith("http") else urljoin(result.url, p["valor"])
+        elif a == "login":
+            current = result.pages[1]["url"] if len(result.pages) > 1 else None
+        elif el and el.page and current is not None and _norm(el.page) != _norm(current):
+            out.append({"acao": "abrir", "valor": el.page})
+            current = el.page
+
+        out.append(p)
+
+        if a in ("clicar", "_clicar_texto") and el:
+            href = (el.href or "").strip()
+            if el.tag == "a" and href and not href.startswith(("#", "javascript:")):
+                current = urljoin(el.page or result.url, href)      # link: sabemos o destino
+            elif el.tag in ("button", "a") or el.is_submit or (el.input_type or "") in ("submit", "button", "image"):
+                current = None                                     # pode ter navegado: não sabemos
+        elif a == "pressionar":
+            current = None
+    return out
+
 def build_robot(plan: dict, result: PageScrapeResult, scope: dict, output_path: Path) -> str:
     """ETAPA 2 — converte o plano validado em .robot."""
     logger.step(4, "Gerando .robot a partir do plano (etapa 2: código, sem IA)")
+    plan = {**plan, "cenarios": [{**c, "passos": _prepare_steps(c["passos"], result)} for c in plan["cenarios"]]}
 
     used = []
     for c in plan["cenarios"]:

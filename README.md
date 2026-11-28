@@ -311,6 +311,12 @@ Você pode **editar o `plano.json`** e regenerar o `.robot`, ou ajustar o escopo
 | `verificar_url` | valor | `Get Url *= valor` |
 | `verificar_titulo` | valor | `Get Title *= valor` |
 
+### Ajustes automáticos antes de gerar o `.robot`
+
+- **Navegação automática:** se um passo usa um elemento de outra página e a ferramenta sabe em que página o teste está (início, depois de `abrir`, depois de `login` ou depois de clicar num link com `href`), ela insere `Go To` para a página certa. Depois de clicar num botão, a página atual fica "desconhecida" e nada é inserido.
+- **`selecionar` em combo customizado:** se a IA usar `selecionar` num campo que não é `<select>`, vira clique na opção com aquele texto (a opção mapeada, ou `text="..."` visível).
+- **Aspas:** valores copiados com aspas do fluxo são limpos.
+
 ### Regras do validador
 
 Um cenário é **descartado** (e listado em "Não coberto") quando:
