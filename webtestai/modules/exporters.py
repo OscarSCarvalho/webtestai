@@ -74,6 +74,7 @@ from playwright.sync_api import sync_playwright, expect
 
 BROWSER = os.getenv("BROWSER", "chromium")
 HEADLESS = os.getenv("HEADLESS", "true").lower() == "true"
+SLOWMO = int(os.getenv("SLOWMO", "0") or 0)   # pausa em ms entre ações (para acompanhar no navegador)
 BLOQUEAR_ANUNCIOS = {bloquear}
 AD_HOSTS = {ad_hosts}
 SHOTS = Path(__file__).parent / "screenshots"
@@ -98,7 +99,7 @@ def pytest_runtest_makereport(item, call):
 @pytest.fixture
 def page(request):
     with sync_playwright() as p:
-        browser = getattr(p, BROWSER).launch(headless=HEADLESS)
+        browser = getattr(p, BROWSER).launch(headless=HEADLESS, slow_mo=SLOWMO)
         context = browser.new_context(viewport={{"width": 1366, "height": 768}})
         if BLOQUEAR_ANUNCIOS:
             context.route("**/*", _block_ads)
@@ -434,6 +435,17 @@ def build_cypress(plan: dict, result: PageScrapeResult, scope: dict, output_path
               f"  cy.get({_js(result.login['senha'][4:] if result.login['senha'].startswith('css=') else result.login['senha'])}, {{ timeout: 20000 }}).should('not.exist')  // login terminou",
               "}"]
     L += ["",
+          "// Pausa entre ações para acompanhar no navegador (cypress run --env SLOWMO=800)",
+          "const SLOWMO = Number(Cypress.env('SLOWMO') || 0)",
+          "if (SLOWMO) {",
+          "  for (const cmd of ['visit', 'click', 'type', 'clear', 'check', 'uncheck', 'select', 'trigger']) {",
+          "    Cypress.Commands.overwrite(cmd, (original, ...args) => {",
+          "      const res = original(...args)",
+          "      return new Promise((resolve) => setTimeout(() => resolve(res), SLOWMO))",
+          "    })",
+          "  }",
+          "}",
+          "",
           "// Erros de JavaScript do próprio site não devem derrubar o teste",
           "Cypress.on('uncaught:exception', () => false)",
           "",

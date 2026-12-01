@@ -277,6 +277,12 @@ with st.sidebar:
     usar_ia = st.toggle("Usar IA para planejar", value=True)
     browser = st.selectbox("Navegador", ["chromium", "firefox", "webkit"])
     headed = st.toggle("Mostrar navegador ao rodar", value=False)
+    VELOCIDADES = {"Normal": 0, "Devagar": 500, "Bem devagar": 1000, "Passo a passo": 2000}
+    velocidade = st.select_slider("Velocidade", options=list(VELOCIDADES), value="Devagar", disabled=not headed,
+                                  help="Pausa entre cada ação para você acompanhar o teste no navegador "
+                                       "(Devagar = 0,5s, Bem devagar = 1s, Passo a passo = 2s). "
+                                       "Só vale com o navegador visível.")
+    slowmo = VELOCIDADES[velocidade] if headed else 0
     st.number_input("Máximo de cenários", 1, 30, key="max_cenarios")
 
     st.markdown("### Escopo salvo")
@@ -481,7 +487,7 @@ if plan:
         escolhidos = [r["Cenário"] for r in edited if r["Rodar"]]
         section(3, "Rodar os testes")
         from modules.executor import build_run
-        run = build_run(fw, tf, run_dir, browser, headed, only=escolhidos)
+        run = build_run(fw, tf, run_dir, browser, headed, only=escolhidos, slowmo=slowmo)
         if run is None:
             st.info("O arquivo Cypress está pronto para baixar. Para rodar aqui, instale o Cypress uma vez "
                     "(precisa do Node.js):\n\n```\ncd webtestai/cypress_runner\nnpm install\n```\n"

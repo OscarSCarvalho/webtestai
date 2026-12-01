@@ -144,6 +144,7 @@ A tela mostra o progresso em 4 passos: **Escopo → Plano → Execução → Res
 | Usar IA para planejar | Desligado = plano padrão (smoke) |
 | Navegador | chromium, firefox ou webkit |
 | Mostrar navegador ao rodar | Abre a janela do navegador durante a execução |
+| Velocidade | Com o navegador visível, pausa entre cada ação para acompanhar o teste: Normal, Devagar (0,5s), Bem devagar (1s) ou Passo a passo (2s) |
 | Máximo de cenários | Limite do plano (padrão 8) |
 | Escopo salvo | Carrega um `.yaml` e preenche o formulário inteiro |
 
@@ -268,6 +269,7 @@ python main.py --escopo webtestai/escopo.yaml --no-ai
 | `--framework` | `robot` (padrão), `playwright` ou `cypress` |
 | `--so-plano` | Gera `plano.json` e os testes, valida e para |
 | `--headed` | Mostra o navegador |
+| `--lento MS` | Pausa em milissegundos entre cada ação (ex: `--headed --lento 800`) |
 | `--only-scrape` | Só mapeia os elementos |
 | `--no-ai` | Plano padrão (smoke), sem chamar a IA |
 | `--browser` | `chromium`, `firefox` ou `webkit` |
@@ -604,6 +606,7 @@ webtestai/                         ← raiz do repositório
 | Novo visual | Ícone de robô, tema claro/escuro, botões Novo, Salvar e Apagar |
 | Relatórios | `relatorio.html` e `execucao.log` iguais para os três frameworks |
 | Massa pela interface | Tabela Campo/Valor no passo 1, salva em `config/massa.yaml` (fora do Git); a IA recebe só o formato dos dados, e variáveis podem ir dentro de textos (`Hello ${NOME}`) |
+| Velocidade ao rodar | Pausa entre ações com o navegador visível, nos três frameworks (`slowMo` no Robot e no Playwright, `--env SLOWMO` no Cypress) |
 | OrangeHRM | Seletores por texto visível exato (`:text-is`), só elementos visíveis; menus dropdown (como o do usuário) mapeados ao clicar; login espera a tela de login sumir (até 20s) e o Robot insiste nas verificações por até 10s |
 
 ---

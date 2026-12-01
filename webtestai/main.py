@@ -46,6 +46,8 @@ Exemplos:
     parser.add_argument("--browser",    default=DEFAULT_BROWSER, choices=["chromium","firefox","webkit"],
                         help="Browser a usar (padrão: chromium)")
     parser.add_argument("--headed",     action="store_true", help="Mostra o browser durante execução")
+    parser.add_argument("--lento",      type=int, default=0, metavar="MS",
+                        help="Pausa em milissegundos entre cada ação (ex: --headed --lento 800)")
     parser.add_argument("--no-report",  action="store_true", help="Não abre o relatório no browser")
     return parser.parse_args()
 
@@ -70,12 +72,14 @@ def main(
     so_plano=False,
     saida=None,
     framework="robot",
+    slowmo=0,
 ):
     # Modo CLI: lê sys.argv quando chamado sem URL e sem escopo
     if url is None and escopo is None:
         args = parse_args()
         url         = args.url
         headed      = args.headed
+        slowmo      = args.lento
         no_ai       = args.no_ai
         browser     = args.browser
         only_scrape = args.only_scrape
@@ -151,7 +155,7 @@ def main(
         logger.elapsed()
         return
 
-    passed = execute_any(framework, test_file, report_dir, browser, headed)
+    passed = execute_any(framework, test_file, report_dir, browser, headed, slowmo)
     from modules.report_html import build_report
     rel = build_report(report_dir, framework)
     if rel:

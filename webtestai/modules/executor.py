@@ -41,12 +41,15 @@ def dry_run(robot_file: Path, output_dir: Path) -> bool:
     return True
 
 
-def build_command(robot_file: Path, output_dir: Path, browser: str = "chromium", headed: bool = False) -> list:
-    """Monta o comando do Robot Framework (usado pela CLI e pela interface web)."""
+def build_command(robot_file: Path, output_dir: Path, browser: str = "chromium", headed: bool = False,
+                  slowmo: int = 0) -> list:
+    """Monta o comando do Robot Framework (usado pela CLI e pela interface web).
+    slowmo = pausa em milissegundos entre cada ação (para acompanhar o teste no navegador)."""
     variables = [
         f"BROWSER:{browser}",
         f"HEADLESS:{'False' if headed else 'True'}",
         f"CHANNEL:{BROWSER_CHANNEL}",
+        f"SLOWMO:{int(slowmo)}ms",
     ]
     cmd = [
         sys.executable, "-m", "robot",
@@ -141,15 +144,15 @@ def validate(framework: str, test_file: Path, output_dir: Path) -> bool:
 
 
 def build_run(framework: str, test_file: Path, output_dir: Path, browser: str = "chromium",
-              headed: bool = False, only: list | None = None):
+              headed: bool = False, only: list | None = None, slowmo: int = 0):
     """
     Monta (comando, pasta, variáveis de ambiente) para executar os testes.
     only = nomes dos cenários a rodar (None = todos). Retorna None se o framework não estiver instalado.
     """
-    env = {**os.environ, "BROWSER": browser, "HEADLESS": "false" if headed else "true",
+    env = {**os.environ, "BROWSER": browser, "HEADLESS": "false" if headed else "true", "SLOWMO": str(int(slowmo)),
            "PYTHONIOENCODING": "utf-8", "PYTHONUNBUFFERED": "1"}
     if framework == "robot":
-        cmd = build_command(test_file, output_dir, browser, headed)
+        cmd = build_command(test_file, output_dir, browser, headed, slowmo)
         for name in only or []:
             cmd[-1:-1] = ["--test", name.replace("[", "[[]")]
         return cmd, output_dir, env
@@ -180,6 +183,8 @@ def build_run(framework: str, test_file: Path, output_dir: Path, browser: str = 
                "--config", f"screenshotsFolder={output_dir / 'screenshots'},video=false"]
         if headed:
             cmd.append("--headed")
+        if slowmo:
+            cmd += ["--env", f"SLOWMO={int(slowmo)}"]
         return cmd, CYPRESS_RUNNER, env
     return None
 
@@ -224,9 +229,9 @@ def read_results(output_dir: Path, framework: str) -> list:
 
 
 def execute_any(framework: str, test_file: Path, output_dir: Path, browser: str = "chromium",
-                headed: bool = False) -> bool:
+                headed: bool = False, slowmo: int = 0) -> bool:
     """Execução pela linha de comando (main.py). Mostra o log e salva em execucao.log."""
-    run = build_run(framework, test_file, output_dir, browser, headed)
+    run = build_run(framework, test_file, output_dir, browser, headed, slowmo=slowmo)
     if run is None:
         logger.warning("Cypress não está instalado. Para rodar: cd webtestai/cypress_runner && npm install")
         logger.info(f"O arquivo gerado está em: {test_file}")
