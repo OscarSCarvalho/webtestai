@@ -93,15 +93,11 @@ class WebElement:
             return f"css={self.css_selector}"
         name = (self.text or "").strip()
         if name and len(name) < 60 and "\n" not in name:
-            # ">> visible=true" antes do nth=0: o 1º elemento com esse texto pode estar ESCONDIDO
-            # (ex: OrangeHRM tem um "Add" invisível antes do botão "Add" da tela)
-            if (self.element_type == "link" and self.href) or self.role == "link":
-                return f'role=link[name="{q(name)}"] >> visible=true >> nth=0'
-            if self.element_type == "button" or self.role == "button":
-                return f'role=button[name="{q(name)}"] >> visible=true >> nth=0'
-            # <a> sem href e itens de lista/opção: pelo texto exato (resiste a mudança de ordem)
-            tag = "a" if self.tag == "a" else self.tag
-            return f'xpath=//{tag}[normalize-space()="{q(name)}"] >> visible=true >> nth=0'
+            # Pelo TEXTO VISÍVEL exato (:text-is), não pelo nome de acessibilidade (role=...[name]):
+            # no OrangeHRM o "Add" tinha nome de acessibilidade diferente/oculto e não era achado.
+            # ">> visible=true" pula cópias escondidas do mesmo texto.
+            tag = self.tag if self.tag and self.tag != "input" else "*"
+            return f'css={tag}:text-is("{q(name)}") >> visible=true >> nth=0'
         if self.css_selector:
             return f"css={self.css_selector}"
         return f"xpath=({self.xpath})[1]"

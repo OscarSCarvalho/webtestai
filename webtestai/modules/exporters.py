@@ -245,6 +245,7 @@ def build_playwright(plan: dict, result: PageScrapeResult, scope: dict, output_p
 _XPATH_TEXT = re.compile(r'^xpath=\(?//([a-zA-Z0-9*]+)\[normalize-space\(\)="(.*)"\]\)?(?:\[1\])?(?: >> visible=true)?(?: >> nth=0)?$')
 _ROLE = re.compile(r'^role=(link|button)\[name="(.*)"\](?: >> visible=true)?(?: >> nth=0)?$')
 _TEXT = re.compile(r'^text="(.*)"(?: >> visible=true)?(?: >> nth=0)?$')
+_TEXT_IS = re.compile(r'^css=([a-zA-Z0-9*]+):text-is\("(.*)"\)(?: >> visible=true)?(?: >> nth=0)?$')
 
 
 def _js(s) -> str:
@@ -257,6 +258,12 @@ def _cy_target(sel: str, inside: bool) -> str:
     con = ".contains" if inside else "cy.contains"
     if sel.startswith("id="):
         return f'{get}({_js("[id=" + json.dumps(sel[3:]) + "]")})'
+    m = _TEXT_IS.match(sel)
+    if m:   # texto visível exato
+        tag = m.group(1) + ":visible"
+        txt = m.group(2).replace('\\"', '"')
+        padrao = _js("^\\s*" + re.escape(txt) + "\\s*$")
+        return f"{con}({_js(tag)}, new RegExp({padrao}))"
     m = _ROLE.match(sel)
     if m:
         tags = "a:visible" if m.group(1) == "link" else \

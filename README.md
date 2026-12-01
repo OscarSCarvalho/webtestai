@@ -425,11 +425,11 @@ O scraper testa candidatos **no navegador** e fica com o primeiro que encontra *
 8. type (se único)        → input[type="email"]
 9. href (links)           → a[href="WebTable.html"]
 10. classes               → button.btn.btn-primary
-11. texto                 → role=button[name="Add"] >> visible=true >> nth=0
+11. texto visível exato   → button:text-is("Add") >> visible=true >> nth=0
 12. caminho na árvore     → form > div:nth-of-type(3) > input   (último recurso)
 ```
 
-Seletores por texto sempre escolhem o primeiro elemento **visível** (`>> visible=true`): muitos sistemas têm cópias escondidas do mesmo botão (ex: um "Add" invisível antes do "Add" da tela no OrangeHRM).
+Seletores por texto usam o **texto visível exato** (`:text-is`), e não o nome de acessibilidade (`role=...[name]`), que pode vir diferente ou oculto (ex: o botão "Add" do OrangeHRM). E sempre escolhem o primeiro elemento **visível** (`>> visible=true`), pulando cópias escondidas do mesmo texto.
 
 ### Conteúdo escondido, iframes e anúncios
 
@@ -585,7 +585,7 @@ webtestai/                         ← raiz do repositório
 | Três frameworks | Playwright (pytest) e Cypress gerados do mesmo plano; troca sem chamar a IA |
 | Novo visual | Ícone de robô, tema claro/escuro, botões Novo, Salvar e Apagar |
 | Relatórios | `relatorio.html` e `execucao.log` iguais para os três frameworks |
-| OrangeHRM | Seletores por texto só pegam elementos visíveis; menus dropdown (como o do usuário) mapeados ao clicar; login espera a tela de login sumir (até 20s) e o Robot insiste nas verificações por até 10s |
+| OrangeHRM | Seletores por texto visível exato (`:text-is`), só elementos visíveis; menus dropdown (como o do usuário) mapeados ao clicar; login espera a tela de login sumir (até 20s) e o Robot insiste nas verificações por até 10s |
 
 ---
 
