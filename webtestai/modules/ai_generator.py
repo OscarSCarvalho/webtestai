@@ -78,6 +78,9 @@ REGRAS:
 7. Todo cenário termina com pelo menos 1 verificação (verificar_*) que prove o resultado esperado.
 8. Formulários: use os campos do mesmo "form" e o botão com "submit": true desse form.
    Para valores, use as variáveis da massa de dados (ex: "${EMAIL}") quando o campo combinar.
+   A massa mostra só o FORMATO de cada dado (9 = dígito, x = letra), não o valor: use sempre a
+   variável, nunca invente um valor parecido. Pode usar a variável dentro de um texto
+   (ex: verificar_texto "Hello ${NOME}").
    TELA DE LOGIN: credenciais válidas são ${LOGIN} e ${SENHA}. Se o fluxo citar outro usuário
    (ex: "usuário locked_out_user"), use esse usuário literal com a senha ${SENHA}.
    Para cenário negativo, use valores inválidos literais (ex: "email-invalido") ou deixe vazio.
@@ -146,6 +149,14 @@ PLAN_SCHEMA = {
 }
 
 
+def _formato(valor) -> str:
+    """'137.208.120-81' -> '999.999.999-99'; 'oscar@x.com' -> 'xxxxx@x.xxx' (formato sem o dado)."""
+    out = []
+    for ch in str(valor or "")[:40]:
+        out.append("9" if ch.isdigit() else ("x" if ch.isalpha() else ch))
+    return "".join(out) or "(vazio)"
+
+
 def _build_prompt(result: PageScrapeResult, scope: dict) -> str:
     paginas = []
     for n, pg in enumerate(result.pages, start=1):
@@ -160,7 +171,9 @@ def _build_prompt(result: PageScrapeResult, scope: dict) -> str:
             "max_cenarios":   scope["max_cenarios"],
             "tem_login":      bool(result.login),
         },
-        "massa_de_dados": {f"${{{k.upper()}}}": v for k, v in scope["massa_de_dados"].items()},
+        # Só o NOME e o FORMATO de cada dado (ex: ${CPF}: "999.999.999-99"), nunca o valor:
+        # a massa pode ter dados reais e, no plano gratuito, o Google pode usar o que recebe.
+        "massa_de_dados": {f"${{{k.upper()}}}": _formato(v) for k, v in scope["massa_de_dados"].items()},
         "acoes_permitidas": ACOES,
         "paginas_mapeadas": paginas,
     }

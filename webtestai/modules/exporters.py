@@ -114,7 +114,33 @@ def page(request):
 '''
 
 
+EMBED_RE = re.compile(r"\$\{([A-Za-z0-9_]+)\}")
+
+
+def _py_ref(k: str, massa: dict):
+    if k == "login_usuario":
+        return 'LOGIN["usuario"]'
+    if k == "login_senha":
+        return 'LOGIN["senha"]'
+    return f'DADOS["{k}"]' if k in massa else None
+
+
 def _py_val(value, massa: dict) -> str:
+    v = str(value or "")
+    if not _massa_key(v) and EMBED_RE.search(v):        # "Hello ${NOME}" -> "Hello " + DADOS["nome"]
+        parts, pos = [], 0
+        for m in EMBED_RE.finditer(v):
+            ref = _py_ref(m.group(1).lower(), massa)
+            if ref is None:
+                continue
+            if m.start() > pos:
+                parts.append(repr(v[pos:m.start()]))
+            parts.append(ref)
+            pos = m.end()
+        if parts:
+            if pos < len(v):
+                parts.append(repr(v[pos:]))
+            return "(" + " + ".join(parts) + ")"
     k = _massa_key(value)
     if k == "login_usuario":
         return 'LOGIN["usuario"]'
@@ -302,6 +328,23 @@ def _cy_loc(e) -> str:
 
 
 def _cy_val(value, massa: dict) -> str:
+    v = str(value or "")
+    if not _massa_key(v) and EMBED_RE.search(v):        # "Hello ${NOME}" -> "Hello " + DADOS.nome
+        parts, pos = [], 0
+        for m in EMBED_RE.finditer(v):
+            k = m.group(1).lower()
+            ref = "LOGIN.usuario" if k == "login_usuario" else "LOGIN.senha" if k == "login_senha" \
+                else (f"DADOS.{k}" if k in massa else None)
+            if ref is None:
+                continue
+            if m.start() > pos:
+                parts.append(_js(v[pos:m.start()]))
+            parts.append(ref)
+            pos = m.end()
+        if parts:
+            if pos < len(v):
+                parts.append(_js(v[pos:]))
+            return "(" + " + ".join(parts) + ")"
     k = _massa_key(value)
     if k == "login_usuario":
         return "LOGIN.usuario"

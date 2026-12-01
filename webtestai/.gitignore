@@ -3,5 +3,6 @@ __pycache__/
 *.pyc
 reports/
 config/.env
+config/massa.yaml
 .DS_Store
 *.xml

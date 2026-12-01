@@ -31,7 +31,7 @@ A interface (`streamlit run app.py`, na raiz) chama este `main.py` com `--saida`
 | Quero... | Arquivo |
 |----------|---------|
 | Mudar o que é testado | `escopo.yaml` (um por sistema) |
-| Mudar a massa de dados padrão | `core/scope.py` → `DEFAULT_MASSA` |
+| Mudar a massa de dados padrão | Pela interface (*Massa de dados* → Salvar como padrão, grava `config/massa.yaml`) ou, para a massa de fábrica, `core/scope.py` → `DEFAULT_MASSA` |
 | Mudar as regras que a IA segue | `modules/ai_generator.py` → `SYSTEM_PROMPT` |
 | Mudar as validações do plano | `modules/ai_generator.py` → `validate_plan()` |
 | Mudar navegação automática / abertura de aba, lista e submenu | `modules/ai_generator.py` → `_prepare_steps()` e `final_steps()` |
@@ -58,7 +58,7 @@ A interface (`streamlit run app.py`, na raiz) chama este `main.py` com `--saida`
 | `modules/report_html.py` | `build_report(pasta, framework)` → `relatorio.html` |
 | `modules/reporter.py` | `save_elements_json()`, `print_summary()`, `open_report()` |
 | `core/models.py` | `WebElement` (`best_locator()`, `for_ai()`), `PageScrapeResult` (`by_uid()`, `to_dict()`) |
-| `core/scope.py` | `load_scope(path, url)`: escopo + massa de dados (`${LOGIN}`/`${SENHA}` = credenciais do login) |
+| `core/scope.py` | `load_scope(path, url)`: escopo + massa de dados (`${LOGIN}`/`${SENHA}` = credenciais do login). `load_default_massa` / `save_default_massa` / `reset_default_massa` cuidam de `config/massa.yaml`; `massa_key` normaliza o nome do campo |
 | `core/logger.py` | Saída colorida e `⏱` tempo de cada etapa (`step()`, `elapsed()`) |
 
 ## Conceitos importantes

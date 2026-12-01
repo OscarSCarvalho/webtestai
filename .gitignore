@@ -11,6 +11,7 @@ webtestai/reports/
 
 # Configuração local com segredos
 webtestai/config/.env
+webtestai/config/massa.yaml
 
 # IDE
 .vscode/

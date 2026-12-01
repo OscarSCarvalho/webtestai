@@ -130,7 +130,7 @@ A tela mostra o progresso em 4 passos: **Escopo → Plano → Execução → Res
 
 | Passo | O que você faz |
 |-------|----------------|
-| **1. O que testar** | URL, objetivo, fluxos (um por linha), usuário e senha de login. Em *Mais opções*: outras páginas para mapear e o que fica fora do escopo |
+| **1. O que testar** | URL, objetivo, fluxos (um por linha), usuário e senha de login. Em *Mais opções*: outras páginas para mapear e o que fica fora do escopo. Em *Massa de dados*: os dados dos formulários (veja abaixo) |
 | **2. Revise o plano** | Tabela com os cenários da IA: marque quais vai rodar. Veja os passos de cada cenário e o código gerado. Fluxos que a IA não conseguiu cobrir aparecem em amarelo, com o motivo |
 | **3. Rodar** | Um clique, com o log ao vivo |
 | **4. Resultado** | Placar (cenários, passaram, falharam, % de sucesso), tabela com mensagens de erro, prints das falhas e downloads |
@@ -159,6 +159,24 @@ A tela mostra o progresso em 4 passos: **Escopo → Plano → Execução → Res
 | **Relatório Robot** / **Log Robot** | Resultado | `report.html` e `log.html` nativos (só Robot) |
 
 ![Interface no tema escuro](docs/img/interface-escuro.png)
+
+### Massa de dados
+
+Os dados usados nos formulários (nome, CPF, e-mail, endereço...) ficam numa tabela **Campo / Valor** dentro do passo 1, sem mexer em código ou no `escopo.yaml`.
+
+![Massa de dados na interface](docs/img/interface-massa.png)
+
+| Ação | Como |
+|------|------|
+| Editar um valor | Clique na célula e digite |
+| Criar um campo | **+** acima da tabela (ex: campo `matricula` vira `${MATRICULA}`) |
+| Apagar um campo | Marque a linha e use a lixeira |
+| **Salvar como padrão** | Grava em `webtestai/config/massa.yaml` e vale para todos os testes seguintes. O arquivo fica fora do Git |
+| **Restaurar original** | Apaga o `massa.yaml` e volta para a massa que vem com a ferramenta |
+
+Sem salvar como padrão, a tabela vale só para o teste atual. Nos fluxos, cite o campo como variável: *"Cadastrar cliente com `${CPF}` e `${EMAIL}`"*. Ao carregar um escopo `.yaml`, a `massa_de_dados` dele preenche a tabela por cima do padrão.
+
+> **A IA não vê os valores da massa.** Ela recebe só o nome da variável e o formato (ex: `${CPF}` → `999.999.999-99`, `${NOME}` → `xxxxx`). Os valores reais entram só nos testes gerados, na sua máquina.
 
 > A interface só chama a mesma ferramenta da linha de comando (`webtestai/main.py`). Tudo fica em `webtestai/reports/`.
 
@@ -209,7 +227,7 @@ max_cenarios: 8
 | `login.usuario_campo` / `senha_campo` / `botao_entrar` | Não | Seletores (formato Playwright, ex: `#user-name`), só se a detecção automática falhar |
 | `paginas_extras` | Não | Outras páginas para mapear, acessadas depois do login |
 | `max_cenarios` | Não | Limite de cenários (padrão 8) |
-| `massa_de_dados` | Não | Dados para formulários (`${NOME}`, `${EMAIL}`, `${CPF}`, `${CNPJ}`...). Com login no escopo, `${LOGIN}` e `${SENHA}` passam a ser as credenciais do login. Valores omitidos usam o padrão de `core/scope.py` |
+| `massa_de_dados` | Não | Dados para formulários (`${NOME}`, `${EMAIL}`, `${CPF}`, `${CNPJ}`...). Com login no escopo, `${LOGIN}` e `${SENHA}` passam a ser as credenciais do login. Valores omitidos usam a massa padrão (a salva pela interface em `config/massa.yaml` ou, sem ela, a de `core/scope.py`) |
 
 ### Dicas para bons fluxos
 
@@ -326,7 +344,7 @@ escopo ─┐
 | Etapa | O que acontece |
 |-------|----------------|
 | **1. Mapeamento** | Abre o site, bloqueia anúncios, faz login, mapeia a página inicial, a pós-login e as páginas extras. Lê iframes e clica em abas e combos para achar o que está escondido |
-| **2. Plano (IA)** | Gemini recebe o escopo, a massa de dados e os elementos por página; devolve JSON (schema forçado, temperatura 0.2) citando elementos pelo `uid` |
+| **2. Plano (IA)** | Gemini recebe o escopo, os nomes e formatos da massa de dados (nunca os valores) e os elementos por página; devolve JSON (schema forçado, temperatura 0.2) citando elementos pelo `uid` |
 | **3. Validador** | Descarta cenários com `uid` inexistente, ação inválida, valor faltando, `login` sem login no escopo ou sem nenhuma verificação. Vira "Não coberto", com o motivo |
 | **4. Ajustes automáticos** | Navegação automática, abertura de aba/lista/submenu antes de usar o item, `selecionar` em combo customizado vira clique na opção, aspas removidas dos valores |
 | **5. Gerador** | Converte em Robot, Playwright ou Cypress, com os seletores do mapeamento |
@@ -464,7 +482,7 @@ Arquivo `webtestai/config/.env` (modelo em `.env.example`):
 
 O limite de tokens (`AI_MAX_TOKENS`) fica em `config/settings.py`.
 
-> **Privacidade:** no plano gratuito da API, o Google pode usar os dados enviados para melhorar os produtos dele. A IA recebe textos, rótulos e URLs das telas. Para sistemas internos ou de clientes, use o plano pago do Gemini ou desligue a IA.
+> **Privacidade:** no plano gratuito da API, o Google pode usar os dados enviados para melhorar os produtos dele. A IA recebe textos, rótulos e URLs das telas, mas não os valores da massa de dados (só o formato). Para sistemas internos ou de clientes, use o plano pago do Gemini ou desligue a IA.
 
 ---
 
@@ -585,6 +603,7 @@ webtestai/                         ← raiz do repositório
 | Três frameworks | Playwright (pytest) e Cypress gerados do mesmo plano; troca sem chamar a IA |
 | Novo visual | Ícone de robô, tema claro/escuro, botões Novo, Salvar e Apagar |
 | Relatórios | `relatorio.html` e `execucao.log` iguais para os três frameworks |
+| Massa pela interface | Tabela Campo/Valor no passo 1, salva em `config/massa.yaml` (fora do Git); a IA recebe só o formato dos dados, e variáveis podem ir dentro de textos (`Hello ${NOME}`) |
 | OrangeHRM | Seletores por texto visível exato (`:text-is`), só elementos visíveis; menus dropdown (como o do usuário) mapeados ao clicar; login espera a tela de login sumir (até 20s) e o Robot insiste nas verificações por até 10s |
 
 ---

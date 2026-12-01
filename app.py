@@ -28,6 +28,7 @@ sys.path.insert(0, str(PKG))
 
 from dotenv import dotenv_values  # noqa: E402
 from modules.exporters import FRAMEWORKS  # noqa: E402
+from core.scope import load_default_massa, save_default_massa, reset_default_massa, massa_key  # noqa: E402
 
 ENV = dotenv_values(PKG / "config" / ".env")
 st.set_page_config(page_title="Web Testaí", page_icon="🤖", layout="wide")
@@ -136,10 +137,33 @@ FORM_DEFAULTS = {"url": "", "objetivo": "", "fluxos": "", "fora": "", "extras": 
                  "login_user": "", "login_pass": "", "max_cenarios": 8}
 RUN_DEFAULTS = {"run_dir": None, "plan": None, "ran": False, "plan_fw": None, "ran_fw": None}
 
+def massa_rows(massa: dict) -> list:
+    return [{"Campo": k, "Valor": v} for k, v in massa.items()]
+
+
+def rows_to_massa(rows: list) -> dict:
+    """Linhas da tabela -> {campo: valor}; ignora linhas sem nome de campo."""
+    out = {}
+    for r in rows or []:
+        k = massa_key(r.get("Campo") or "")
+        if k:
+            out[k] = "" if r.get("Valor") is None else str(r.get("Valor"))
+    return out
+
+
+def set_massa(massa: dict):
+    """Troca o conteúdo da tabela de massa (nova versão da tabela = redesenha)."""
+    st.session_state["massa"] = massa_rows(massa)
+    st.session_state["massa_ver"] = st.session_state.get("massa_ver", 0) + 1
+
+
 if st.session_state.pop("_reset", False):                 # botão "Novo teste"
     st.session_state.update({**FORM_DEFAULTS, **RUN_DEFAULTS, "_loaded": None})
+    set_massa(load_default_massa())
 for k, v in {**FORM_DEFAULTS, **RUN_DEFAULTS}.items():
     st.session_state.setdefault(k, v)
+if "massa" not in st.session_state:
+    set_massa(load_default_massa())
 
 
 def lines(text: str) -> list:
@@ -188,6 +212,9 @@ def build_scope() -> dict:
              "max_cenarios": int(s.max_cenarios)}
     if s.login_user.strip():
         scope["login"] = {"usuario": s.login_user.strip(), "senha": s.login_pass}
+    massa = rows_to_massa(s.get("massa_editado") or s.massa)
+    if massa:
+        scope["massa_de_dados"] = massa
     return scope
 
 
@@ -263,6 +290,9 @@ with st.sidebar:
             "login_user": (data.get("login") or {}).get("usuario", ""),
             "login_pass": str((data.get("login") or {}).get("senha", "") or ""),
             "max_cenarios": int(data.get("max_cenarios") or 8), "_loaded": up.name})
+        set_massa({**load_default_massa(),
+                   **{massa_key(k): "" if v is None else str(v)
+                      for k, v in (data.get("massa_de_dados") or {}).items() if massa_key(k)}})
         st.rerun()
 
     st.caption("No plano gratuito do Gemini, o Google pode usar os dados enviados. "
@@ -323,8 +353,37 @@ with st.form("escopo", border=False):
     with st.expander("Mais opções"):
         st.text_area("Outras páginas para mapear (uma URL por linha, acessadas após o login)", key="extras", height=70)
         st.text_area("Fora do escopo (o que não testar, um por linha)", key="fora", height=70)
+    with st.expander("Massa de dados", icon=":material/badge:"):
+        st.caption("Dados usados nos formulários. No fluxo, use o campo como variável: "
+                   "`nome` vira `${NOME}`, `email` vira `${EMAIL}`. Para criar um campo, use o + acima da tabela; "
+                   "para apagar, marque a linha e use a lixeira. A IA recebe só o formato (ex: 999.999.999-99), nunca o valor.")
+        st.session_state["massa_editado"] = st.data_editor(
+            st.session_state.massa, num_rows="dynamic", hide_index=True, use_container_width=True,
+            key=f"massa_editor_{st.session_state.massa_ver}",
+            column_config={"Campo": st.column_config.TextColumn("Campo", required=True, width="small"),
+                           "Valor": st.column_config.TextColumn("Valor", width="large")})
+        m1, m2 = st.columns(2)
+        salvar_massa = m1.form_submit_button("Salvar como padrão", icon=":material/save:", use_container_width=True,
+                                             help="Grava em config/massa.yaml (fora do Git) e passa a ser a massa de todos os testes")
+        restaurar_massa = m2.form_submit_button("Restaurar original", icon=":material/restart_alt:",
+                                                use_container_width=True,
+                                                help="Volta para a massa que vem com a ferramenta")
     gerar = st.form_submit_button(f"Gerar plano de testes em {FRAMEWORKS[fw]['nome']}", type="primary",
                                   icon=":material/auto_awesome:", use_container_width=True)
+
+if salvar_massa:
+    massa = rows_to_massa(st.session_state.get("massa_editado"))
+    if massa:
+        save_default_massa(massa)
+        set_massa(massa)
+        st.toast(f"Massa padrão salva ({len(massa)} campos)", icon=":material/save:")
+    else:
+        st.warning("A tabela está vazia: nada foi salvo.")
+    st.rerun()
+if restaurar_massa:
+    set_massa(reset_default_massa())
+    st.toast("Massa original restaurada", icon=":material/restart_alt:")
+    st.rerun()
 
 if gerar:
     if not st.session_state.url.strip().startswith(("http://", "https://")):

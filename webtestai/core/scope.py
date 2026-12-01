@@ -1,7 +1,12 @@
 """Carrega o escopo do teste (escopo.yaml) — a diretriz que a IA segue."""
 
+import re
+import unicodedata
 from pathlib import Path
 from typing import Optional
+
+# Massa padrão do usuário (editada pela interface). Fica fora do Git: pode ter dados reais.
+MASSA_FILE = Path(__file__).parent.parent / "config" / "massa.yaml"
 
 DEFAULT_MASSA = {
     "login": "oscar.carvalho",
@@ -21,6 +26,41 @@ DEFAULT_MASSA = {
     "estado": "SP",
     "cidade": "Cotia",
 }
+
+
+
+def massa_key(nome: str) -> str:
+    """'E-mail Corporativo' -> 'email_corporativo' (nome válido de variável)."""
+    s = unicodedata.normalize("NFKD", str(nome)).encode("ascii", "ignore").decode().lower()
+    return re.sub(r"[^a-z0-9]+", "_", s).strip("_")
+
+
+def load_default_massa() -> dict:
+    """Massa padrão: a salva pelo usuário (config/massa.yaml) ou a original de fábrica."""
+    if MASSA_FILE.exists():
+        import yaml
+        data = yaml.safe_load(MASSA_FILE.read_text(encoding="utf-8")) or {}
+        massa = {massa_key(k): "" if v is None else str(v) for k, v in data.items() if massa_key(k)}
+        if massa:
+            return massa
+    return dict(DEFAULT_MASSA)
+
+
+def save_default_massa(massa: dict) -> Path:
+    """Grava a massa padrão do usuário em config/massa.yaml."""
+    import yaml
+    clean = {massa_key(k): "" if v is None else str(v) for k, v in massa.items() if massa_key(k)}
+    MASSA_FILE.write_text(
+        "# Massa de dados padrão do Web Testaí (editada pela interface). Não vai para o Git.\n"
+        + yaml.safe_dump(clean, allow_unicode=True, sort_keys=False), encoding="utf-8")
+    return MASSA_FILE
+
+
+def reset_default_massa() -> dict:
+    """Volta para a massa original de fábrica (apaga config/massa.yaml)."""
+    MASSA_FILE.unlink(missing_ok=True)
+    return dict(DEFAULT_MASSA)
+
 
 DEFAULT_OBJETIVO = (
     "Sem escopo informado. Faça apenas um smoke test: verificar que a página "
@@ -51,7 +91,9 @@ def load_scope(path: Optional[str], url: Optional[str] = None) -> dict:
         "login":          data.get("login") or None,
         "paginas_extras": data.get("paginas_extras") or [],
         "max_cenarios":   int(data.get("max_cenarios") or 8),
-        "massa_de_dados": {**DEFAULT_MASSA, **{str(k).lower(): str(v) for k, v in (data.get("massa_de_dados") or {}).items()}},
+        "massa_de_dados": {**load_default_massa(),
+                           **{massa_key(k): "" if v is None else str(v)
+                              for k, v in (data.get("massa_de_dados") or {}).items() if massa_key(k)}},
     }
     # Com login no escopo, ${LOGIN} e ${SENHA} da massa passam a ser as credenciais
     # do escopo (antes a IA usava oscar.carvalho/Teste@1234 no login e nunca entrava).
