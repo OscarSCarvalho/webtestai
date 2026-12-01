@@ -522,6 +522,7 @@ webtestai/                         ← raiz do repositório
 | Sintoma | Causa e solução |
 |---------|-----------------|
 | **"Login automático falhou"** | Informe `usuario_campo`, `senha_campo` e `botao_entrar` no escopo |
+| **"a tela de login não sumiu após entrar"** | O login não terminou em 20s: usuário/senha errados (em demos públicos, alguém pode ter trocado a senha), captcha ou site muito lento. Teste o login manualmente no navegador |
 | **Poucos elementos capturados** | Rode `--only-scrape` e veja o `elements.json`. Aumente `PAGE_TIMEOUT` / `SCRAPE_IDLE_WAIT`. Use *Mostrar navegador* para ver se há captcha |
 | **Mapeamento lento** | Normal em sites pesados (ex: Amazon). O log mostra `⏱ etapa levou X s`; a espera por página é limitada por `SCRAPE_IDLE_WAIT` |
 | **URL termina com `#google_vignette`** | Anúncio de tela cheia. Confira `BLOQUEAR_ANUNCIOS=true` (na execução Robot, o bloqueio usa recurso do Chromium) |
@@ -584,7 +585,7 @@ webtestai/                         ← raiz do repositório
 | Três frameworks | Playwright (pytest) e Cypress gerados do mesmo plano; troca sem chamar a IA |
 | Novo visual | Ícone de robô, tema claro/escuro, botões Novo, Salvar e Apagar |
 | Relatórios | `relatorio.html` e `execucao.log` iguais para os três frameworks |
-| OrangeHRM | Seletores por texto só pegam elementos visíveis; menus dropdown (como o do usuário) mapeados ao clicar |
+| OrangeHRM | Seletores por texto só pegam elementos visíveis; menus dropdown (como o do usuário) mapeados ao clicar; login espera a tela de login sumir (até 20s) e o Robot insiste nas verificações por até 10s |
 
 ---
 

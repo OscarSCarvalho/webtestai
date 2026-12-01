@@ -221,6 +221,7 @@ def build_playwright(plan: dict, result: PageScrapeResult, scope: dict, output_p
               '        page.locator("css=" + LOGIN["botao"]).click()',
               "    else:",
               '        page.locator(LOGIN["campo_senha"]).press("Enter")',
+              '    page.locator(LOGIN["campo_senha"]).first.wait_for(state="hidden", timeout=20_000)  # login terminou',
               '    page.wait_for_load_state("load")',
               ""]
     for c, name in zip(plan["cenarios"], names):
@@ -380,6 +381,7 @@ def build_cypress(plan: dict, result: PageScrapeResult, scope: dict, output_path
               "  cy.visit(LOGIN.url)",
               f"  {user_loc}.clear().type(LOGIN.usuario, {{ log: false }})",
               f"  {pass_loc}.clear().type(LOGIN.senha + '{{enter}}', {{ log: false }})",
+              f"  cy.get({_js(result.login['senha'][4:] if result.login['senha'].startswith('css=') else result.login['senha'])}, {{ timeout: 20000 }}).should('not.exist')  // login terminou",
               "}"]
     L += ["",
           "// Erros de JavaScript do próprio site não devem derrubar o teste",

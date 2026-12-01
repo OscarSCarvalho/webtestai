@@ -468,7 +468,9 @@ def build_robot(plan: dict, result: PageScrapeResult, scope: dict, output_path: 
     L = ["*** Settings ***",
          "Documentation    Gerado pelo WebTestAI a partir de plano.json",
          f"...              Objetivo: {_rf(scope['objetivo'][:200].replace(chr(10), ' '))}",
-         "Library          Browser",
+         # assertions (Get Url, Get Text...) insistem por até 10s: o padrão do Browser é 1s,
+         # pouco para sistemas lentos (ex: OrangeHRM leva segundos para sair do login)
+         "Library          Browser    retry_assertions_for=10s",
          "Test Setup       Abrir Navegador",
          "Test Teardown    Close Browser",     # antes: browser novo a cada teste e nunca fechado
          "",
@@ -546,6 +548,7 @@ def build_robot(plan: dict, result: PageScrapeResult, scope: dict, output_path: 
             L.append(f"{SEP}Click{SEP}css={result.login['botao']}")
         else:
             L.append(f"{SEP}Keyboard Key{SEP}press{SEP}Enter")
+        L.append(f"{SEP}Wait For Elements State{SEP}${{LOGIN_CAMPO_SENHA}}{SEP}hidden{SEP}timeout=20s")   # login terminou
         L.append(f"{SEP}Wait For Load State{SEP}load{SEP}timeout=30s")
 
     content = "\n".join(L) + "\n"

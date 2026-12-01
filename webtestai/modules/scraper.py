@@ -405,6 +405,12 @@ def _do_login(page, login: dict) -> dict:
         page.locator(login["botao_entrar"]).first.click()
     else:
         page.locator(pass_sel).first.press("Enter")
+    # Espera o login TERMINAR (campo de senha sumir), não um tempo fixo: sistemas como o
+    # OrangeHRM demoram vários segundos e o mapeamento capturava a própria tela de login.
+    try:
+        page.locator(pass_sel).first.wait_for(state="hidden", timeout=max(PAGE_TIMEOUT, 20) * 1000)
+    except Exception:
+        raise RuntimeError("a tela de login não sumiu após entrar (usuário/senha errados, captcha ou site lento)")
     try:
         page.wait_for_load_state("networkidle", timeout=SCRAPE_IDLE_WAIT * 1000)
     except Exception:
