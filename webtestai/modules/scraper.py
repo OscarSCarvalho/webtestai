@@ -26,7 +26,11 @@ _JS_EXTRACT = r"""
     // Gatilhos que mostram conteúdo escondido ao clicar (abas, combos, multiselect)
     const TRIGGER_Q = '[role="tab"], [data-toggle="tab"], [data-bs-toggle="tab"], .nav-tabs a, ' +
                       '[role="combobox"], [aria-haspopup="listbox"], .select2-selection, ' +
-                      '[class*="multiselect"], [class*="MultiSelect"]';
+                      '[class*="multiselect"], [class*="MultiSelect"], ' +
+                      // menus dropdown (ex: menu do usuário do OrangeHRM, que só é criado após o clique)
+                      '[class*="dropdown-toggle"], [class*="dropdown-tab"], [class*="dropdown-trigger"], ' +
+                      '[data-toggle="dropdown"], [data-bs-toggle="dropdown"], ' +
+                      '[aria-haspopup="true"], [aria-haspopup="menu"]';
 
     // <label> NÃO entra: é rótulo, não alvo. O texto dele vai no campo "label" do input.
     const INTERACTIVE_TAGS = new Set(['a', 'button', 'input', 'select', 'textarea', 'details', 'summary']);

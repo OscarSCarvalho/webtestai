@@ -93,12 +93,15 @@ class WebElement:
             return f"css={self.css_selector}"
         name = (self.text or "").strip()
         if name and len(name) < 60 and "\n" not in name:
+            # ">> visible=true" antes do nth=0: o 1º elemento com esse texto pode estar ESCONDIDO
+            # (ex: OrangeHRM tem um "Add" invisível antes do botão "Add" da tela)
             if (self.element_type == "link" and self.href) or self.role == "link":
-                return f'role=link[name="{q(name)}"] >> nth=0'
-            if self.tag == "a":       # <a> sem href não tem papel de "link" para o navegador
-                return f'xpath=(//a[normalize-space()="{q(name)}"])[1]'
+                return f'role=link[name="{q(name)}"] >> visible=true >> nth=0'
             if self.element_type == "button" or self.role == "button":
-                return f'role=button[name="{q(name)}"] >> nth=0'
+                return f'role=button[name="{q(name)}"] >> visible=true >> nth=0'
+            # <a> sem href e itens de lista/opção: pelo texto exato (resiste a mudança de ordem)
+            tag = "a" if self.tag == "a" else self.tag
+            return f'xpath=//{tag}[normalize-space()="{q(name)}"] >> visible=true >> nth=0'
         if self.css_selector:
             return f"css={self.css_selector}"
         return f"xpath=({self.xpath})[1]"

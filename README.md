@@ -403,7 +403,7 @@ O scraper executa JavaScript na página renderizada e captura só elementos **vi
 | `<button>`, `role="button"` | button |
 | `<input>`, `<select>`, `<textarea>` | input / select / textarea (com todas as opções do `<select>`, até 200) |
 | `role="tab"`, `"checkbox"`, `"radio"`, `"switch"`, `"menuitem"` | tab / checkbox / radio / switch / menu_item |
-| Abas, `role="combobox"`, select2, multiselect | Gatilho clicável, mesmo sem texto |
+| Abas, `role="combobox"`, select2, multiselect, menus dropdown (`dropdown-toggle`, `dropdown-tab`, `aria-haspopup`) | Gatilho clicável, mesmo sem texto |
 | `onclick`, `ng-click`, `@click`, `tabindex>=0`, `cursor:pointer` com texto | interactive |
 
 - **Rótulos:** `<label>` não vira elemento; o texto dele vai para o campo, mesmo quando o site não liga o rótulo ao campo (procura ao lado e no `.form-group`).
@@ -425,9 +425,11 @@ O scraper testa candidatos **no navegador** e fica com o primeiro que encontra *
 8. type (se único)        → input[type="email"]
 9. href (links)           → a[href="WebTable.html"]
 10. classes               → button.btn.btn-primary
-11. texto                 → role=link[name="Home"], xpath=(//li[normalize-space()="India"])[1]
+11. texto                 → role=button[name="Add"] >> visible=true >> nth=0
 12. caminho na árvore     → form > div:nth-of-type(3) > input   (último recurso)
 ```
+
+Seletores por texto sempre escolhem o primeiro elemento **visível** (`>> visible=true`): muitos sistemas têm cópias escondidas do mesmo botão (ex: um "Add" invisível antes do "Add" da tela no OrangeHRM).
 
 ### Conteúdo escondido, iframes e anúncios
 
@@ -436,6 +438,7 @@ O scraper testa candidatos **no navegador** e fica com o primeiro que encontra *
 | Submenu que abre no hover (*SwitchTo → Windows*) | Item com `abre_com` = menu, modo hover |
 | Abas (`role=tab`, `data-toggle=tab`) | O scraper clica em cada aba e captura o que aparece (modo clique) |
 | Combos customizados e multiselect | Clica no campo e captura as opções |
+| Menus dropdown que só existem depois do clique (ex: menu do usuário com Logout no OrangeHRM) | Clica no gatilho e captura os itens (modo clique) |
 | Iframes visíveis (até 5, inclusive aninhados) | Lidos no estado inicial da página; iframes que só aparecem numa aba ficam ligados a ela |
 | Alertas do navegador | Não são elementos: ações `aceitar_alerta` / `cancelar_alerta` |
 | Anúncios (Google Ads, DoubleClick, Taboola...) | Bloqueados no mapeamento e na execução (`BLOQUEAR_ANUNCIOS`) |
@@ -553,6 +556,7 @@ webtestai/                         ← raiz do repositório
 | [demo.automationtesting.in](https://demo.automationtesting.in/) (cadastro) | Formulário sem rótulos ligados, rádio, checkbox, Refresh, submenu escondido, anúncio de tela cheia | 8 de 8 |
 | [saucedemo.com](https://www.saucedemo.com/) | Login válido, inválido e bloqueado, carrinho, checkout | 8 de 8 em Robot, Playwright e Cypress |
 | demo.automationtesting.in (componentes) | `<select>` longo, select2, multiselect sem texto, alertas, prompt, nova aba, iframe, tabela | 8 de 8 |
+| [OrangeHRM](https://opensource-demo.orangehrmlive.com/) | Login, menu lateral, cadastro no PIM, busca no Admin, logout pelo menu do usuário | Em validação (correções de botão escondido e menu do usuário aplicadas) |
 
 ---
 
@@ -580,6 +584,7 @@ webtestai/                         ← raiz do repositório
 | Três frameworks | Playwright (pytest) e Cypress gerados do mesmo plano; troca sem chamar a IA |
 | Novo visual | Ícone de robô, tema claro/escuro, botões Novo, Salvar e Apagar |
 | Relatórios | `relatorio.html` e `execucao.log` iguais para os três frameworks |
+| OrangeHRM | Seletores por texto só pegam elementos visíveis; menus dropdown (como o do usuário) mapeados ao clicar |
 
 ---
 

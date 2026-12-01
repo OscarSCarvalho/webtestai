@@ -241,8 +241,8 @@ def build_playwright(plan: dict, result: PageScrapeResult, scope: dict, output_p
 # CYPRESS (JavaScript)
 # ══════════════════════════════════════════════════════════════════════════════
 
-_XPATH_TEXT = re.compile(r'^xpath=\(//([a-zA-Z0-9*]+)\[normalize-space\(\)="(.*)"\]\)\[1\]$')
-_ROLE = re.compile(r'^role=(link|button)\[name="(.*)"\](?: >> nth=0)?$')
+_XPATH_TEXT = re.compile(r'^xpath=\(?//([a-zA-Z0-9*]+)\[normalize-space\(\)="(.*)"\]\)?(?:\[1\])?(?: >> visible=true)?(?: >> nth=0)?$')
+_ROLE = re.compile(r'^role=(link|button)\[name="(.*)"\](?: >> visible=true)?(?: >> nth=0)?$')
 _TEXT = re.compile(r'^text="(.*)"(?: >> visible=true)?(?: >> nth=0)?$')
 
 
@@ -258,12 +258,13 @@ def _cy_target(sel: str, inside: bool) -> str:
         return f'{get}({_js("[id=" + json.dumps(sel[3:]) + "]")})'
     m = _ROLE.match(sel)
     if m:
-        tags = "a" if m.group(1) == "link" else 'button, input[type="submit"], input[type="button"], [role="button"]'
+        tags = "a:visible" if m.group(1) == "link" else \
+            'button:visible, input[type="submit"]:visible, input[type="button"]:visible, [role="button"]:visible'
         nome = m.group(2).replace('\\"', '"')
         return f"{con}({_js(tags)}, {_js(nome)})"
     m = _XPATH_TEXT.match(sel)
     if m:
-        tag = "*" if m.group(1) == "*" else m.group(1)
+        tag = ("*" if m.group(1) == "*" else m.group(1)) + ":visible"
         txt = m.group(2).replace('\\"', '"')
         padrao = _js("^\\s*" + re.escape(txt) + "\\s*$")
         return f"{con}({_js(tag)}, new RegExp({padrao}))"
