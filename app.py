@@ -165,6 +165,19 @@ for k, v in {**FORM_DEFAULTS, **RUN_DEFAULTS}.items():
 if "massa" not in st.session_state:
     set_massa(load_default_massa())
 
+_up = st.session_state.pop("_upload", None)               # escopo carregado na barra lateral
+if _up is not None:
+    st.session_state.update({
+        "url": _up.get("url", "") or "", "objetivo": _up.get("objetivo", "") or "",
+        "fluxos": "\n".join(_up.get("fluxos") or []), "fora": "\n".join(_up.get("fora_do_escopo") or []),
+        "extras": "\n".join(_up.get("paginas_extras") or []),
+        "login_user": str((_up.get("login") or {}).get("usuario", "") or ""),
+        "login_pass": str((_up.get("login") or {}).get("senha", "") or ""),
+        "max_cenarios": int(_up.get("max_cenarios") or 8)})
+    set_massa({**load_default_massa(),
+               **{massa_key(k): "" if v is None else str(v)
+                  for k, v in (_up.get("massa_de_dados") or {}).items() if massa_key(k)}})
+
 
 def lines(text: str) -> list:
     return [l.strip() for l in (text or "").splitlines() if l.strip()]
@@ -288,17 +301,10 @@ with st.sidebar:
     st.markdown("### Escopo salvo")
     up = st.file_uploader("Carregar escopo (.yaml)", type=["yaml", "yml"], label_visibility="collapsed")
     if up and st.session_state.get("_loaded") != up.name:
-        data = yaml.safe_load(up.read()) or {}
-        st.session_state.update({
-            "url": data.get("url", ""), "objetivo": data.get("objetivo", "") or "",
-            "fluxos": "\n".join(data.get("fluxos") or []), "fora": "\n".join(data.get("fora_do_escopo") or []),
-            "extras": "\n".join(data.get("paginas_extras") or []),
-            "login_user": (data.get("login") or {}).get("usuario", ""),
-            "login_pass": str((data.get("login") or {}).get("senha", "") or ""),
-            "max_cenarios": int(data.get("max_cenarios") or 8), "_loaded": up.name})
-        set_massa({**load_default_massa(),
-                   **{massa_key(k): "" if v is None else str(v)
-                      for k, v in (data.get("massa_de_dados") or {}).items() if massa_key(k)}})
+        # Guarda o escopo e aplica no início da próxima execução, antes de criar os campos
+        # (o Streamlit não deixa mudar um campo que já foi desenhado, ex: Máximo de cenários)
+        st.session_state["_upload"] = yaml.safe_load(up.read()) or {}
+        st.session_state["_loaded"] = up.name
         st.rerun()
 
     st.caption("No plano gratuito do Gemini, o Google pode usar os dados enviados. "

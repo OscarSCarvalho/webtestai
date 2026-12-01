@@ -1,0 +1,29 @@
+# demo.automationtesting.in — formulário de cadastro
+# Cobre: Cadastro, validações, hobbies, data, Refresh e menus
+# Validado: 8 de 8 cenários passando no Web Testaí.
+# Uso: na interface, barra lateral > Escopo salvo > Upload deste arquivo.
+#      Na linha de comando: python main.py --escopo exemplos/automationtesting_cadastro.yaml
+
+url: https://demo.automationtesting.in/
+objetivo: Site de treino de automação. Validar o acesso à página de cadastro, o preenchimento
+  e a validação do formulário de cadastro (Register) e a navegação pelo menu principal.
+fluxos:
+- Na página inicial, clicar em Skip Sign In deve abrir a página de cadastro (Register)
+- Cadastro com todos os campos obrigatórios preenchidos (nome, sobrenome, endereço,
+  e-mail, telefone, gênero Male) e clique em Submit deve enviar sem mensagem de erro
+- Cadastro clicando em Submit sem preencher nada deve continuar na página de cadastro
+- Cadastro com e-mail inválido (email-invalido) não deve permitir o envio
+- Marcar os hobbies Cricket e Movies e escolher mês e dia de nascimento devem ficar
+  selecionados
+- Preencher nome e e-mail e clicar em Refresh deve limpar os campos
+- Clicar em WebTable no menu deve abrir a página WebTable
+- Passar o mouse em SwitchTo e clicar em Windows deve abrir a página Windows
+fora_do_escopo:
+- Alerts e popups do navegador
+- Video, WYSIWYG e Interactions (arrastar e soltar)
+- Link Practice Site
+- Upload de foto
+paginas_extras:
+- https://demo.automationtesting.in/Register.html
+- https://demo.automationtesting.in/WebTable.html
+max_cenarios: 8

@@ -1,0 +1,33 @@
+# demo.automationtesting.in — componentes difíceis
+# Cobre: Combos customizados, alertas, nova aba, iframe e tabela
+# Validado: 8 de 8 cenários passando no Web Testaí.
+# Uso: na interface, barra lateral > Escopo salvo > Upload deste arquivo.
+#      Na linha de comando: python main.py --escopo exemplos/automationtesting_componentes.yaml
+
+url: https://demo.automationtesting.in/Register.html
+objetivo: 'Site de treino de automação. Testar componentes difíceis: combos customizados
+  (país, idiomas, habilidades), alertas do navegador, links que abrem nova aba, iframes
+  e tabela.'
+fluxos:
+- No cadastro, selecionar a habilidade Java no campo Skills deve deixar Java selecionado
+- No cadastro, escolher o país India no campo Select Country deve mostrar India selecionado
+- No cadastro, escolher o idioma English no campo Languages deve mostrar English selecionado
+- Na página Alerts, clicar em Alert with OK e depois no botão deve abrir um alerta
+  e a página continuar em Alerts
+- Na página Alerts, clicar em Alert with Textbox, clicar no botão e confirmar deve
+  mostrar a mensagem Hello
+- Na página Windows, clicar no botão click da aba Open New Tabbed Windows deve abrir
+  uma nova aba
+- Na página Frames, digitar Oscar no campo de texto dentro do Single Iframe deve preencher
+  o campo
+- Na página WebTable, a tabela deve mostrar a coluna Email
+fora_do_escopo:
+- Upload de foto
+- Video, WYSIWYG e Interactions
+- Editar e excluir linhas da tabela
+paginas_extras:
+- https://demo.automationtesting.in/Alerts.html
+- https://demo.automationtesting.in/Windows.html
+- https://demo.automationtesting.in/Frames.html
+- https://demo.automationtesting.in/WebTable.html
+max_cenarios: 8

@@ -1,0 +1,32 @@
+# Saucedemo — loja virtual com login
+# Cobre: Login válido, inválido e bloqueado, carrinho e checkout
+# Validado: 8 de 8 cenários passando no Web Testaí.
+# Uso: na interface, barra lateral > Escopo salvo > Upload deste arquivo.
+#      Na linha de comando: python main.py --escopo exemplos/saucedemo.yaml
+
+url: https://www.saucedemo.com/
+objetivo: Loja virtual de treino. Validar login (válido, inválido e usuário bloqueado),
+  adição de produtos ao carrinho, carrinho e o início do checkout com os dados do
+  cliente.
+fluxos:
+- Login com usuário e senha válidos deve abrir a página de produtos (inventory)
+- Login com senha errada deve mostrar a mensagem "Username and password do not match"
+- Login sem preencher usuário e senha deve mostrar a mensagem "Username is required"
+- Login com o usuário locked_out_user deve mostrar a mensagem "has been locked out"
+- Adicionar um produto ao carrinho deve mostrar 1 no ícone do carrinho
+- Adicionar um produto e clicar no carrinho deve abrir a página do carrinho com o
+  produto
+- No carrinho, clicar em Checkout deve abrir o formulário com nome, sobrenome e CEP
+- Preencher nome, sobrenome e CEP no checkout e clicar em Continue deve abrir a página
+  de resumo do pedido
+fora_do_escopo:
+- Menu lateral (About, Reset App State)
+- Links de redes sociais do rodapé
+- Ordenação de produtos
+paginas_extras:
+- https://www.saucedemo.com/cart.html
+- https://www.saucedemo.com/checkout-step-one.html
+max_cenarios: 8
+login:
+  usuario: standard_user
+  senha: secret_sauce

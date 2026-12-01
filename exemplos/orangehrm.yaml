@@ -1,0 +1,34 @@
+# OrangeHRM — sistema de RH com login
+# Cobre: Login, menu lateral, cadastro no PIM, busca no Admin e logout
+# Validado: 8 de 8 cenários passando no Web Testaí.
+# Uso: na interface, barra lateral > Escopo salvo > Upload deste arquivo.
+#      Na linha de comando: python main.py --escopo exemplos/orangehrm.yaml
+
+url: https://opensource-demo.orangehrmlive.com/web/index.php/auth/login
+objetivo: Sistema de RH (OrangeHRM). Validar login, navegação pelo menu, cadastro
+  de funcionário no PIM, busca de usuários no Admin e logout.
+fluxos:
+- Login com usuário e senha válidos deve abrir a página dashboard
+- Login com senha errada deve mostrar a mensagem Invalid credentials
+- Login sem preencher usuário e senha deve mostrar a mensagem Required
+- Clicar em PIM no menu lateral deve abrir a lista de funcionários (viewEmployeeList)
+- Adicionar funcionário com First Name Teste e Last Name Automacao e clicar em Save
+  deve abrir a página viewPersonalDetails
+- Adicionar funcionário sem First Name e clicar em Save deve mostrar a mensagem Required
+- No Admin, pesquisar o usuário Admin no campo Username e clicar em Search deve mostrar
+  Record Found
+- Clicar no nome do usuário no topo e depois em Logout deve voltar para a página de
+  login
+fora_do_escopo:
+- Excluir ou editar registros existentes
+- Buzz, Claim e Maintenance
+- Upload de foto
+- Links de redes sociais
+paginas_extras:
+- https://opensource-demo.orangehrmlive.com/web/index.php/pim/viewEmployeeList
+- https://opensource-demo.orangehrmlive.com/web/index.php/pim/addEmployee
+- https://opensource-demo.orangehrmlive.com/web/index.php/admin/viewSystemUsers
+max_cenarios: 8
+login:
+  usuario: Admin
+  senha: admin123

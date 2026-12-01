@@ -63,7 +63,7 @@ cp webtestai/config/.env.example webtestai/config/.env   # coloque sua GEMINI_AP
 streamlit run app.py
 ```
 
-Abre em **http://localhost:8501**. Para um primeiro teste, use o Saucedemo (usuário `standard_user`, senha `secret_sauce`).
+Abre em **http://localhost:8501**. Para um primeiro teste, carregue um escopo pronto da pasta [`exemplos/`](exemplos/) na barra lateral (*Escopo salvo*), por exemplo `exemplos/saucedemo.yaml`, e clique em **Gerar plano**.
 
 ---
 
@@ -146,7 +146,7 @@ A tela mostra o progresso em 4 passos: **Escopo → Plano → Execução → Res
 | Mostrar navegador ao rodar | Abre a janela do navegador durante a execução |
 | Velocidade | Com o navegador visível, pausa entre cada ação para acompanhar o teste: Normal, Devagar (0,5s), Bem devagar (1s) ou Passo a passo (2s) |
 | Máximo de cenários | Limite do plano (padrão 8) |
-| Escopo salvo | Carrega um `.yaml` e preenche o formulário inteiro |
+| Escopo salvo | Carrega um `.yaml` e preenche o formulário inteiro (veja os prontos em `exemplos/`) |
 
 ### Botões
 
@@ -498,6 +498,7 @@ webtestai/                         ← raiz do repositório
 ├── run_interactive.py             ← menu no terminal
 ├── .streamlit/config.toml         ← opções da interface
 ├── docs/img/                      ← prints usados no README
+├── exemplos/                      ← escopos prontos dos sites validados
 │
 └── webtestai/                     ← código da ferramenta
     ├── README.md                  ← guia rápido para quem mexe no código
@@ -572,12 +573,16 @@ webtestai/                         ← raiz do repositório
 
 ## 14. Sites validados
 
-| Site | O que foi testado | Resultado |
-|------|-------------------|-----------|
-| [demo.automationtesting.in](https://demo.automationtesting.in/) (cadastro) | Formulário sem rótulos ligados, rádio, checkbox, Refresh, submenu escondido, anúncio de tela cheia | 8 de 8 |
-| [saucedemo.com](https://www.saucedemo.com/) | Login válido, inválido e bloqueado, carrinho, checkout | 8 de 8 em Robot, Playwright e Cypress |
-| demo.automationtesting.in (componentes) | `<select>` longo, select2, multiselect sem texto, alertas, prompt, nova aba, iframe, tabela | 8 de 8 |
-| [OrangeHRM](https://opensource-demo.orangehrmlive.com/) | Login lento, menu lateral, cadastro no PIM (com e sem nome), busca no Admin, logout pelo menu do usuário | 8 de 8 em Robot, Playwright e Cypress |
+Os escopos usados nesses testes estão na pasta [`exemplos/`](exemplos/), prontos para carregar na interface (*Escopo salvo*) ou rodar com `python main.py --escopo exemplos/<arquivo>.yaml`.
+
+| Site | Escopo pronto | O que foi testado | Resultado |
+|------|---------------|-------------------|-----------|
+| [demo.automationtesting.in](https://demo.automationtesting.in/) (cadastro) | `automationtesting_cadastro.yaml` | Formulário sem rótulos ligados, rádio, checkbox, Refresh, submenu escondido, anúncio de tela cheia | 8 de 8 |
+| [saucedemo.com](https://www.saucedemo.com/) | `saucedemo.yaml` | Login válido, inválido e bloqueado, carrinho, checkout | 8 de 8 em Robot, Playwright e Cypress |
+| demo.automationtesting.in (componentes) | `automationtesting_componentes.yaml` | `<select>` longo, select2, multiselect sem texto, alertas, prompt, nova aba, iframe, tabela | 8 de 8 |
+| [OrangeHRM](https://opensource-demo.orangehrmlive.com/) | `orangehrm.yaml` | Login lento, menu lateral, cadastro no PIM (com e sem nome), busca no Admin, logout pelo menu do usuário | 8 de 8 em Robot, Playwright e Cypress |
+
+> A IA pode montar um plano um pouco diferente a cada execução. Se um cenário falhar, gere o plano de novo antes de investigar.
 
 ---
 
