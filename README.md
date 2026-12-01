@@ -557,7 +557,7 @@ webtestai/                         ← raiz do repositório
 | [demo.automationtesting.in](https://demo.automationtesting.in/) (cadastro) | Formulário sem rótulos ligados, rádio, checkbox, Refresh, submenu escondido, anúncio de tela cheia | 8 de 8 |
 | [saucedemo.com](https://www.saucedemo.com/) | Login válido, inválido e bloqueado, carrinho, checkout | 8 de 8 em Robot, Playwright e Cypress |
 | demo.automationtesting.in (componentes) | `<select>` longo, select2, multiselect sem texto, alertas, prompt, nova aba, iframe, tabela | 8 de 8 |
-| [OrangeHRM](https://opensource-demo.orangehrmlive.com/) | Login, menu lateral, cadastro no PIM, busca no Admin, logout pelo menu do usuário | Em validação (correções de botão escondido e menu do usuário aplicadas) |
+| [OrangeHRM](https://opensource-demo.orangehrmlive.com/) | Login lento, menu lateral, cadastro no PIM (com e sem nome), busca no Admin, logout pelo menu do usuário | 8 de 8 em Robot, Playwright e Cypress |
 
 ---
 
