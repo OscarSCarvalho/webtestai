@@ -411,7 +411,9 @@ if gerar:
 
     scope = build_scope()
     run_dir = new_run_dir(scope["url"])
-    (run_dir / "escopo.yaml").write_text(yaml.safe_dump(scope, allow_unicode=True, sort_keys=False), encoding="utf-8")
+    from nucleo.segredos import proteger_escopo   # senha vai para o cofre; o arquivo leva só a referência
+    (run_dir / "escopo.yaml").write_text(yaml.safe_dump(proteger_escopo(scope), allow_unicode=True, sort_keys=False),
+                                         encoding="utf-8")
     cmd = [sys.executable, str(PKG / "main.py"), "--escopo", str(run_dir / "escopo.yaml"), "--saida", str(run_dir),
            "--so-plano", "--no-report", "--browser", browser, "--framework", fw]
     if not usar_ia:

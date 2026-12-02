@@ -12,6 +12,7 @@ from core import logger
 from config.settings import BLOQUEAR_ANUNCIOS, AD_HOSTS
 from modalidades.web.geradores.comum import VAR_RE, EMBED_RE, slug, _massa_key, _plan_steps, _unique_names
 from modalidades.web.validador import final_steps, used_uids
+from nucleo.segredos import ENV_SENHA_LOGIN, MARCA, tem_senha_login
 
 # ══════════════════════════════════════════════════════════════════════════════
 # CYPRESS (JavaScript)
@@ -171,8 +172,17 @@ def build_cypress(plan: dict, result: PageScrapeResult, scope: dict, output_path
          "",
          f"const URL = {_js(result.url)}",
          f"const DADOS = {json.dumps(massa, ensure_ascii=False, indent=2)}"]
+    # Senha do login nunca vai escrita no teste: vem da variável de ambiente que o motor preenche
+    sec = bool(result.login) and tem_senha_login(scope)
+    ler_senha = f'Cypress.env("{ENV_SENHA_LOGIN}") || ""'
+    if sec and "senha" in massa:
+        L[-1] = "const DADOS = " + json.dumps({**massa, "senha": MARCA}, ensure_ascii=False, indent=2).replace(
+            f'"senha": "{MARCA}"', f'"senha": {ler_senha}')
     if result.login:
-        L.append(f"const LOGIN = {json.dumps({'url': result.login['url'], 'usuario': str(scope['login'].get('usuario', '')), 'senha': str(scope['login'].get('senha', ''))}, ensure_ascii=False, indent=2)}")
+        senha = MARCA if sec else str(scope['login'].get('senha', ''))
+        L.append("const LOGIN = " + json.dumps({'url': result.login['url'], 'usuario': str(scope['login'].get('usuario', '')),
+                                                'senha': senha}, ensure_ascii=False, indent=2).replace(
+                                                    f'"senha": "{MARCA}"', f'"senha": {ler_senha}'))
         user_loc = _cy_target(result.login["usuario"], inside=False)
         pass_loc = _cy_target(result.login["senha"], inside=False)
         L += ["",

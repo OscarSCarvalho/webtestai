@@ -9,6 +9,7 @@ from core.models import PageScrapeResult
 from core import logger
 from config.settings import BLOQUEAR_ANUNCIOS, AD_HOSTS
 from modalidades.web.validador import final_steps, used_uids
+from nucleo.segredos import ENV_SENHA_LOGIN, tem_senha_login
 
 SEP = "    "
 
@@ -92,14 +93,17 @@ def build_robot(plan: dict, result: PageScrapeResult, scope: dict, output_path: 
          f"${{BLOQUEAR_ANUNCIOS}}{SEP}{BLOQUEAR_ANUNCIOS}",
          # Chromium: domínios de anúncio "não existem" (evita anúncio de tela cheia no meio do teste)
          f"${{REGRAS_ANUNCIOS}}{SEP}" + ", ".join(f"MAP *.{h} ~NOTFOUND, MAP {h} ~NOTFOUND" for h in AD_HOSTS)]
+    # Senha do login nunca vai escrita no teste: vem da variável de ambiente que o motor preenche
+    segredo = f"%{{{ENV_SENHA_LOGIN}=}}"
+    sec = bool(result.login) and tem_senha_login(scope)
     for k, v in scope["massa_de_dados"].items():
-        L.append(f"${{{k.upper()}}}{SEP}{_rf(v)}")
+        L.append(f"${{{k.upper()}}}{SEP}{segredo if (sec and k == 'senha') else _rf(v)}")
     if result.login:
         L += [f"${{LOGIN_URL}}{SEP}{result.login['url']}",
               f"${{LOGIN_CAMPO_USUARIO}}{SEP}{result.login['usuario']}",
               f"${{LOGIN_CAMPO_SENHA}}{SEP}{result.login['senha']}",
               f"${{LOGIN_USUARIO}}{SEP}{_rf(scope['login'].get('usuario', ''))}",
-              f"${{LOGIN_SENHA}}{SEP}{_rf(scope['login'].get('senha', ''))}"]
+              f"${{LOGIN_SENHA}}{SEP}{segredo if sec else _rf(scope['login'].get('senha', ''))}"]
     L.append("")
     L.append("# Locators capturados pelo scraper (a IA não escreve locator)")
     for uid in used:

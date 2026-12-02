@@ -26,11 +26,19 @@ def pytest_addoption(parser):
                      help="Regrava as fotografias dos testes gerados em vez de comparar")
 
 
+@pytest.fixture(scope="session")
+def cofre_de_teste(tmp_path_factory):
+    return tmp_path_factory.mktemp("cofre") / "segredos.yaml"
+
+
 @pytest.fixture(autouse=True)
-def massa_de_fabrica(monkeypatch, tmp_path):
-    """Ignora a massa salva pela interface (config/massa.yaml): os testes usam sempre a de fábrica."""
+def massa_de_fabrica(monkeypatch, tmp_path, cofre_de_teste):
+    """Ignora a massa salva pela interface (config/massa.yaml): os testes usam sempre a de fábrica.
+    O cofre de senhas também é um arquivo temporário: os testes nunca tocam no config/segredos.yaml real."""
     import core.scope as scope
+    import nucleo.segredos as segredos
     monkeypatch.setattr(scope, "MASSA_FILE", tmp_path / "massa_inexistente.yaml")
+    monkeypatch.setattr(segredos, "ARQUIVO", cofre_de_teste)
 
 
 class _Silencioso(SimpleHTTPRequestHandler):

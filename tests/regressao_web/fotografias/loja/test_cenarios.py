@@ -3,13 +3,14 @@ Gerado pelo WebTestAI a partir de plano.json — Playwright (Python + pytest)
 Objetivo: Loja de teste. Validar login e carrinho.
 Rodar: pytest test_cenarios.py -v
 """
+import os
 import re
 from playwright.sync_api import expect
 
 URL = '{BASE}/index.html'
 DADOS = {
     "login": "oscar",
-    "senha": "secret",
+    "senha": os.getenv("WEBTESTAI_LOGIN_SENHA", ""),
     "empresa": "Athos Tecnologia",
     "cnpj": "62.055.397/0001-76",
     "nome": "Oscar",
@@ -28,7 +29,7 @@ DADOS = {
 
 LOGIN = {'url': '{BASE}/index.html',
  'usuario': 'oscar',
- 'senha': 'secret',
+ 'senha': os.getenv("WEBTESTAI_LOGIN_SENHA", ""),
  'campo_usuario': 'css=#user',
  'campo_senha': 'css=#pass',
  'botao': None}

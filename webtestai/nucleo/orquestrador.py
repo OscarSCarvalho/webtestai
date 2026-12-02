@@ -17,6 +17,7 @@ from core import logger
 from core.scope import load_scope
 from config.settings import REPORTS_DIR, DEFAULT_BROWSER
 from nucleo.contratos import Inventario, PedidoExecucao
+from nucleo.segredos import proteger_escopo
 from ia import adaptador, planejador
 from modalidades.web.modalidade import ModalidadeWeb
 
@@ -90,8 +91,9 @@ def executar(url=None, browser=None, headed=False, no_ai=False, only_scrape=Fals
         report_dir = pasta_da_execucao(url)
     logger.info(f"Pasta de saída: {report_dir}")
     if not (report_dir / "escopo.yaml").exists():      # necessário para trocar de framework depois
+        # senha do login vai para o cofre (config/segredos.yaml); aqui fica só a referência
         (report_dir / "escopo.yaml").write_text(
-            yaml.safe_dump({k: v for k, v in scope.items() if v not in (None, [], "")},
+            yaml.safe_dump(proteger_escopo({k: v for k, v in scope.items() if v not in (None, [], "")}),
                            allow_unicode=True, sort_keys=False), encoding="utf-8")
 
     # ── 1. Mapeamento ─────────────────────────────────────────────────────────
