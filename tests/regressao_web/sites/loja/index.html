@@ -1,0 +1,9 @@
+<!doctype html><html><head><meta charset="utf-8"><title>Loja Teste</title></head><body>
+<nav><a href="/index.html">Início</a> <a href="/sobre.html">Sobre</a></nav>
+<nav style="display:none" class="mobile"><a href="/index.html">Início</a><a href="/sobre.html">Sobre</a></nav>
+<form id="login" onsubmit="event.preventDefault(); if(document.getElementById('pass').value==='secret'){location='/produtos.html'} else {document.getElementById('err').textContent='Usuário ou senha inválidos'}">
+<label for="user">Usuário</label><input id="user" name="user">
+<label for="pass">Senha</label><input id="pass" name="pass" type="password">
+<button type="submit">Entrar</button></form><div id="err"></div>
+<footer><a href="https://instagram.com" target="_blank">Instagram</a></footer>
+</body></html>

@@ -1,0 +1,178 @@
+{
+  "cenarios": [
+    {
+      "nome": "Cadastro com campos obrigatorios",
+      "fluxo": "válido",
+      "tags": [
+        "formulario"
+      ],
+      "passos": [
+        {
+          "acao": "preencher",
+          "elemento": "E1",
+          "valor": "${NOME}"
+        },
+        {
+          "acao": "preencher",
+          "elemento": "E2",
+          "valor": "${SOBRENOME}"
+        },
+        {
+          "acao": "preencher",
+          "elemento": "E3",
+          "valor": "${ENDERECO}"
+        },
+        {
+          "acao": "preencher",
+          "elemento": "E4",
+          "valor": "${EMAIL}"
+        },
+        {
+          "acao": "preencher",
+          "elemento": "E5",
+          "valor": "1194131316"
+        },
+        {
+          "acao": "clicar",
+          "elemento": "E6"
+        },
+        {
+          "acao": "clicar",
+          "elemento": "E12"
+        },
+        {
+          "acao": "verificar_texto",
+          "valor": "Enviado"
+        }
+      ]
+    },
+    {
+      "nome": "Cadastro com email invalido",
+      "fluxo": "negativo",
+      "tags": [
+        "negativo"
+      ],
+      "passos": [
+        {
+          "acao": "preencher",
+          "elemento": "E1",
+          "valor": "Oscar"
+        },
+        {
+          "acao": "preencher",
+          "elemento": "E4",
+          "valor": "email-invalido"
+        },
+        {
+          "acao": "clicar",
+          "elemento": "E12"
+        },
+        {
+          "acao": "verificar_url",
+          "valor": "Register"
+        },
+        {
+          "acao": "verificar_visivel",
+          "elemento": "E12"
+        }
+      ]
+    },
+    {
+      "nome": "Marcar hobbies e data de nascimento",
+      "fluxo": "hobbies",
+      "tags": [
+        "funcional"
+      ],
+      "passos": [
+        {
+          "acao": "marcar",
+          "elemento": "E8"
+        },
+        {
+          "acao": "marcar",
+          "elemento": "E9"
+        },
+        {
+          "acao": "selecionar",
+          "elemento": "E10",
+          "valor": "January"
+        },
+        {
+          "acao": "verificar_marcado",
+          "elemento": "E8"
+        },
+        {
+          "acao": "verificar_marcado",
+          "elemento": "E9"
+        }
+      ]
+    },
+    {
+      "nome": "Limpar campos com Refresh",
+      "fluxo": "refresh",
+      "tags": [
+        "funcional"
+      ],
+      "passos": [
+        {
+          "acao": "preencher",
+          "elemento": "E1",
+          "valor": "Oscar"
+        },
+        {
+          "acao": "preencher",
+          "elemento": "E4",
+          "valor": "${EMAIL}"
+        },
+        {
+          "acao": "clicar",
+          "elemento": "E13"
+        },
+        {
+          "acao": "verificar_valor",
+          "elemento": "E1",
+          "valor": ""
+        },
+        {
+          "acao": "verificar_valor",
+          "elemento": "E4"
+        }
+      ]
+    },
+    {
+      "nome": "Navegar para WebTable",
+      "fluxo": "menu",
+      "tags": [
+        "navegacao"
+      ],
+      "passos": [
+        {
+          "acao": "clicar",
+          "elemento": "E16"
+        },
+        {
+          "acao": "verificar_url",
+          "valor": "WebTable.html"
+        }
+      ]
+    },
+    {
+      "nome": "Navegar para Windows via SwitchTo",
+      "fluxo": "submenu",
+      "tags": [
+        "navegacao"
+      ],
+      "passos": [
+        {
+          "acao": "clicar",
+          "elemento": "E19"
+        },
+        {
+          "acao": "verificar_url",
+          "valor": "Windows.html"
+        }
+      ]
+    }
+  ],
+  "nao_cobertos": []
+}

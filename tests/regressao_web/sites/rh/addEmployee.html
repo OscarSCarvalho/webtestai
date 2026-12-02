@@ -1,0 +1,4 @@
+<!doctype html><html><head><meta charset="utf-8"><title>OrangeHRM</title></head><body>
+<form onsubmit="event.preventDefault(); if(!document.querySelector('[name=firstName]').value){document.getElementById('err').textContent='Required'} else {location='viewPersonalDetails.html'}">
+<input name="firstName" placeholder="First Name"><input name="lastName" placeholder="Last Name"><button type="submit" class="oxd-button">Save</button></form><span id="err"></span>
+</body></html>

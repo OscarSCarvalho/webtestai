@@ -177,6 +177,8 @@ Os dados usados nos formulários (nome, CPF, e-mail, endereço...) ficam numa ta
 
 Sem salvar como padrão, a tabela vale só para o teste atual. Nos fluxos, cite o campo como variável: *"Cadastrar cliente com `${CPF}` e `${EMAIL}`"*. Ao carregar um escopo `.yaml`, a `massa_de_dados` dele preenche a tabela por cima do padrão.
 
+Com login no escopo, `${LOGIN}` e `${SENHA}` são **sempre** o usuário e a senha do login, mesmo que a tabela tenha outros valores. Para usar outra senha num fluxo (ex.: cadastro ou troca de senha), crie um campo próprio, como `senha_nova` → `${SENHA_NOVA}`.
+
 > **A IA não vê os valores da massa.** Ela recebe só o nome da variável e o formato (ex: `${CPF}` → `999.999.999-99`, `${NOME}` → `xxxxx`). Os valores reais entram só nos testes gerados, na sua máquina.
 
 > A interface só chama a mesma ferramenta da linha de comando (`webtestai/main.py`). Tudo fica em `webtestai/reports/`.
@@ -499,6 +501,10 @@ webtestai/                         ← raiz do repositório
 ├── .streamlit/config.toml         ← opções da interface
 ├── docs/img/                      ← prints usados no README
 ├── exemplos/                      ← escopos prontos dos sites validados
+├── pytest.ini                     ← configuração da suíte de testes da ferramenta
+├── tests/                         ← testes da própria ferramenta (python -m pytest tests)
+│   ├── unidade/                   ← validador, massa, seletores Cypress
+│   └── regressao_web/             ← sites locais, IA simulada, fotografias dos testes gerados
 │
 └── webtestai/                     ← código da ferramenta
     ├── README.md                  ← guia rápido para quem mexe no código
@@ -522,6 +528,8 @@ webtestai/                         ← raiz do repositório
     ├── cypress_runner/            ← pasta para rodar Cypress (npm install uma vez)
     └── reports/                   ← saídas (ignorado pelo git)
 ```
+
+**Antes de mexer no código**, rode `python -m pytest tests -m "not lento"` na raiz (cerca de 40 segundos). A suíte compara os testes gerados com fotografias guardadas e acusa qualquer mudança. Detalhes em [`webtestai/README.md`](webtestai/README.md#testar-mudanças).
 
 ---
 

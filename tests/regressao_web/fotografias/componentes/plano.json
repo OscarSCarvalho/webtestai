@@ -1,0 +1,151 @@
+{
+  "cenarios": [
+    {
+      "nome": "Selecionar Skill Java",
+      "fluxo": "skills",
+      "tags": [
+        "formulario"
+      ],
+      "passos": [
+        {
+          "acao": "selecionar",
+          "elemento": "E1",
+          "valor": "Java"
+        },
+        {
+          "acao": "verificar_valor",
+          "elemento": "E1",
+          "valor": "Java"
+        }
+      ]
+    },
+    {
+      "nome": "Escolher Pais India",
+      "fluxo": "pais",
+      "tags": [
+        "formulario"
+      ],
+      "passos": [
+        {
+          "acao": "clicar",
+          "elemento": "E19"
+        },
+        {
+          "acao": "verificar_texto",
+          "valor": "India"
+        }
+      ]
+    },
+    {
+      "nome": "Escolher Idioma English",
+      "fluxo": "idioma",
+      "tags": [
+        "formulario"
+      ],
+      "passos": [
+        {
+          "acao": "selecionar",
+          "elemento": "E2",
+          "valor": "English"
+        },
+        {
+          "acao": "verificar_texto",
+          "valor": "English"
+        }
+      ]
+    },
+    {
+      "nome": "Alerta Com OK",
+      "fluxo": "alert",
+      "tags": [
+        "funcional"
+      ],
+      "passos": [
+        {
+          "acao": "abrir",
+          "valor": "{BASE}/Alerts.html"
+        },
+        {
+          "acao": "aceitar_alerta"
+        },
+        {
+          "acao": "clicar",
+          "elemento": "E7"
+        },
+        {
+          "acao": "verificar_url",
+          "valor": "Alerts"
+        }
+      ]
+    },
+    {
+      "nome": "Alerta Com Texto",
+      "fluxo": "prompt",
+      "tags": [
+        "funcional"
+      ],
+      "passos": [
+        {
+          "acao": "abrir",
+          "valor": "{BASE}/Alerts.html"
+        },
+        {
+          "acao": "aceitar_alerta",
+          "valor": "Oscar"
+        },
+        {
+          "acao": "clicar",
+          "elemento": "E9"
+        },
+        {
+          "acao": "verificar_texto",
+          "valor": "Hello Oscar"
+        }
+      ]
+    },
+    {
+      "nome": "Confirm Cancelar",
+      "fluxo": "confirm",
+      "tags": [
+        "funcional"
+      ],
+      "passos": [
+        {
+          "acao": "abrir",
+          "valor": "{BASE}/Alerts.html"
+        },
+        {
+          "acao": "cancelar_alerta"
+        },
+        {
+          "acao": "clicar",
+          "elemento": "E8"
+        },
+        {
+          "acao": "verificar_texto",
+          "valor": "You Pressed Cancel"
+        }
+      ]
+    },
+    {
+      "nome": "Digitar No Iframe",
+      "fluxo": "iframe",
+      "tags": [
+        "funcional"
+      ],
+      "passos": [
+        {
+          "acao": "preencher",
+          "elemento": "E10",
+          "valor": "Oscar"
+        },
+        {
+          "acao": "verificar_valor",
+          "elemento": "E10",
+          "valor": "Oscar"
+        }
+      ]
+    }
+  ],
+  "nao_cobertos": []
+}

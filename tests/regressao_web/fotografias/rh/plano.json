@@ -1,0 +1,91 @@
+{
+  "cenarios": [
+    {
+      "nome": "Adicionar funcionario com sucesso",
+      "fluxo": "add",
+      "tags": [
+        "formulario"
+      ],
+      "passos": [
+        {
+          "acao": "login"
+        },
+        {
+          "acao": "clicar",
+          "elemento": "E10"
+        },
+        {
+          "acao": "clicar",
+          "elemento": "E4"
+        },
+        {
+          "acao": "preencher",
+          "elemento": "E7",
+          "valor": "Teste"
+        },
+        {
+          "acao": "preencher",
+          "elemento": "E8",
+          "valor": "Automacao"
+        },
+        {
+          "acao": "clicar",
+          "elemento": "E9"
+        },
+        {
+          "acao": "verificar_url",
+          "valor": "viewPersonalDetails"
+        }
+      ]
+    },
+    {
+      "nome": "Adicionar funcionario sem First Name",
+      "fluxo": "neg",
+      "tags": [
+        "negativo"
+      ],
+      "passos": [
+        {
+          "acao": "login"
+        },
+        {
+          "acao": "clicar",
+          "elemento": "E10"
+        },
+        {
+          "acao": "clicar",
+          "elemento": "E4"
+        },
+        {
+          "acao": "clicar",
+          "elemento": "E9"
+        },
+        {
+          "acao": "verificar_texto",
+          "valor": "Required"
+        }
+      ]
+    },
+    {
+      "nome": "Logout do sistema",
+      "fluxo": "logout",
+      "tags": [
+        "smoke"
+      ],
+      "passos": [
+        {
+          "acao": "login"
+        },
+        {
+          "acao": "clicar",
+          "elemento": "E15"
+        },
+        {
+          "acao": "verificar_url",
+          "valor": "login"
+        }
+      ]
+    }
+  ],
+  "nao_cobertos": []
+}

@@ -95,13 +95,15 @@ def load_scope(path: Optional[str], url: Optional[str] = None) -> dict:
                            **{massa_key(k): "" if v is None else str(v)
                               for k, v in (data.get("massa_de_dados") or {}).items() if massa_key(k)}},
     }
-    # Com login no escopo, ${LOGIN} e ${SENHA} da massa passam a ser as credenciais
-    # do escopo (antes a IA usava oscar.carvalho/Teste@1234 no login e nunca entrava).
-    massa_user = {str(k).lower() for k in (data.get("massa_de_dados") or {})}
+    # Com login no escopo, ${LOGIN} e ${SENHA} são SEMPRE as credenciais do login.
+    # A tabela de massa da interface sempre envia login/senha (valores de fábrica), então
+    # eles não podem ter prioridade: o teste de "usuário bloqueado" digitava a senha da
+    # massa e o site respondia "senha errada". Para outra senha num fluxo, use outro campo
+    # da massa (ex.: senha_nova -> ${SENHA_NOVA}).
     if scope["login"]:
-        if "login" not in massa_user and scope["login"].get("usuario"):
+        if scope["login"].get("usuario"):
             scope["massa_de_dados"]["login"] = str(scope["login"]["usuario"])
-        if "senha" not in massa_user and scope["login"].get("senha"):
+        if scope["login"].get("senha"):
             scope["massa_de_dados"]["senha"] = str(scope["login"]["senha"])
 
     if not scope["url"]:

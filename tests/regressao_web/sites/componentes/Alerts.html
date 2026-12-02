@@ -1,0 +1,14 @@
+<!doctype html><html><head><meta charset="utf-8"><title>Alerts</title>
+<style>.tab-pane{display:none}.tab-pane.active{display:block}</style></head><body>
+<ul class="nav nav-tabs nav-stacked">
+ <li class="active"><a href="#OKTab" data-toggle="tab" class="analystic">Alert with OK </a></li>
+ <li><a href="#CancelTab" data-toggle="tab" class="analystic">Alert with OK &amp; Cancel </a></li>
+ <li><a href="#Textbox" data-toggle="tab" class="analystic">Alert with Textbox </a></li></ul>
+<div class="tab-content">
+ <div class="tab-pane active" id="OKTab"><button class="btn btn-danger" onclick="alert('I am an alert box!')">click the button to display an  alert box:</button></div>
+ <div class="tab-pane" id="CancelTab"><button class="btn btn-primary" onclick="document.getElementById('demo').textContent = confirm('Press a Button !') ? 'You pressed Ok' : 'You Pressed Cancel'">click the button to display a confirm box </button><p id="demo"></p></div>
+ <div class="tab-pane" id="Textbox"><button class="btn btn-info" onclick="var n=prompt('Please enter your name','Automation Testing user'); if(n!=null){document.getElementById('demo1').textContent='Hello '+n+' How are you today'}">click the button to demonstrate the prompt box </button><p id="demo1"></p></div>
+</div>
+<script>document.querySelectorAll('[data-toggle=tab]').forEach(a=>a.addEventListener('click',e=>{e.preventDefault();
+ document.querySelectorAll('.tab-pane').forEach(p=>p.classList.remove('active'));document.querySelector(a.getAttribute('href')).classList.add('active')}));</script>
+</body></html>

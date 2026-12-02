@@ -1,0 +1,11 @@
+<!doctype html><html><head><meta charset="utf-8"><title>Frames</title>
+<style>.tab-pane{display:none}.tab-pane.active{display:block}</style></head><body>
+<ul class="nav nav-tabs"><li class="active"><a href="#Single" data-toggle="tab" class="analystic">Single Iframe </a></li>
+<li><a href="#Multiple" data-toggle="tab" class="analystic">Iframe with in an Iframe</a></li></ul>
+<div class="tab-content">
+ <div id="Single" class="tab-pane active"><iframe src="SingleFrame.html" name="SingleFrame" id="singleframe" style="width:500px;height:150px"></iframe></div>
+ <div id="Multiple" class="tab-pane"><iframe src="MultipleFrames.html" style="width:600px;height:250px"></iframe></div>
+</div>
+<script>document.querySelectorAll('[data-toggle=tab]').forEach(a=>a.addEventListener('click',e=>{e.preventDefault();
+ document.querySelectorAll('.tab-pane').forEach(p=>p.classList.remove('active'));document.querySelector(a.getAttribute('href')).classList.add('active')}));</script>
+</body></html>

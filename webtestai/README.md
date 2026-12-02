@@ -70,10 +70,24 @@ A interface (`streamlit run app.py`, na raiz) chama este `main.py` com `--saida`
 
 ## Testar mudanças
 
-Não há suíte automatizada no repositório. Para validar uma mudança:
-1. Rode `--so-plano --no-ai` num site de treino (ex: `https://www.saucedemo.com/`) nos 3 frameworks e confira a validação.
-2. Rode a execução completa e confira o `relatorio.html`.
-3. Para mexer na IA sem gastar chamadas, substitua `ai_generator._call_gemini` por uma função que devolve um plano fixo.
+Antes de subir qualquer mudança, rode a suíte da raiz do repositório:
+
+```bash
+python -m pytest tests -m "not lento"   # rápidos (~40 s): validador, massa, seletores e fotografias
+python -m pytest tests                  # tudo, incluindo a execução real no navegador (~2-3 min)
+```
+
+| Pasta | O que garante |
+|-------|---------------|
+| `tests/unidade/` | Validador do plano, formato da massa enviado à IA, conversão de seletores para Cypress |
+| `tests/regressao_web/test_geracao.py` | **Fotografias:** 5 cenários (loja com login, cadastro, componentes, iframes, réplica do OrangeHRM) geram exatamente os mesmos `plano.json`, `.robot`, `test_cenarios.py`, `conftest.py` e `.cy.js` guardados em `fotografias/` |
+| `tests/regressao_web/test_execucao.py` | Marcado como `lento`: roda os testes gerados de verdade (Robot, Playwright e, se instalado, Cypress) contra os sites locais |
+
+Os sites ficam em `tests/regressao_web/sites/` e sobem sozinhos em portas livres. A IA é simulada (`regressao_web/cenarios.py`), então os testes não gastam chamadas nem variam, e a massa salva pela interface é ignorada.
+
+Se uma fotografia falhar, o teste mostra a diferença. Mudança intencional? Regrave com `python -m pytest tests/regressao_web --atualizar-fotografias` e confira o diff no Git antes de commitar.
+
+Depois da suíte, confirme nos sites reais (OrangeHRM, saucedemo, demo.automationtesting.in) com os escopos de `exemplos/`.
 
 ## Saídas (`reports/dominio_AAAAMMDD_HHMMSS/`)
 

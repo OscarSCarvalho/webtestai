@@ -1,0 +1,17 @@
+<!doctype html><html><head><meta charset="utf-8"><title>OrangeHRM</title>
+<style>.oxd-dropdown-menu{position:absolute;background:#fff;border:1px solid #ccc;list-style:none;padding:4px}</style></head><body>
+<header><nav><a href="pim.html">PIM</a></nav>
+ <div class="oxd-topbar-header-userarea"><ul><li class="oxd-userdropdown">
+   <span class="oxd-userdropdown-tab"><img alt="profile picture" width="20" height="20"><p class="oxd-userdropdown-name">Paul Collings</p><i class="oxd-icon bi-caret-down-fill"></i></span>
+ </li></ul></div></header>
+<h6>Dashboard</h6>
+<script>
+// como Vue v-if: o menu só existe depois do clique
+const tab=document.querySelector('.oxd-userdropdown-tab');
+tab.addEventListener('click',()=>{let m=document.querySelector('.oxd-dropdown-menu');
+ if(m){m.remove();return}
+ m=document.createElement('ul');m.className='oxd-dropdown-menu';m.setAttribute('role','menu');
+ [['About','#'],['Support','#'],['Change Password','#'],['Logout','login.html']].forEach(([t,h])=>{const li=document.createElement('li');
+  li.innerHTML=`<a href="${h}" role="menuitem" class="oxd-userdropdown-link">${t}</a>`;m.appendChild(li)});
+ tab.parentElement.appendChild(m)});
+</script></body></html>

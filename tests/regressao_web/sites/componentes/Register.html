@@ -1,0 +1,34 @@
+<!doctype html><html><head><meta charset="utf-8"><title>Register</title>
+<style>.lst{position:absolute;background:#fff;border:1px solid #999;list-style:none;margin:0;padding:2px} .lst li{padding:2px 6px;cursor:pointer}</style></head><body>
+<form id="basicBootstrapForm">
+ <div class="form-group"><label class="control-label">Skills</label>
+  <select id="Skills" type="text" class="form-control"><option value="">Select Skills</option>
+  <option>Adobe InDesign</option><option>Adobe Photoshop</option><option>Analytics</option><option>Android</option><option>APIs</option>
+  <option>Art Design</option><option>AutoCAD</option><option>Backup Management</option><option>C</option><option>C++</option>
+  <option>Certifications</option><option>Client Server</option><option>Client Support</option><option>Configuration</option><option>Content Managment</option>
+  <option>Corel Draw</option><option>Corel Word Perfect</option><option>CSS</option><option>Data Analytics</option><option>Desktop Publishing</option>
+  <option>Design</option><option>Diagnostics</option><option>Documentation</option><option>End User Support</option><option>Email</option>
+  <option>Engineering</option><option>Excel</option><option>FileMaker Pro</option><option>Fortran</option><option>HTML</option>
+  <option>Implementation</option><option>Installation</option><option>Internet</option><option>iOS</option><option>iPhone</option>
+  <option>Java</option><option>Javascript</option><option>Linux</option></select></div>
+ <div class="form-group"><label class="control-label">Languages</label>
+  <div id="msdd" class="ui-autocomplete-multiselect ui-state-default ui-widget" style="border:1px solid #999;min-height:24px;width:300px"></div>
+  <ul class="ui-autocomplete ui-front ui-menu lst" id="langlist" style="display:none">
+   <li><a class="ui-corner-all">Arabic</a></li><li><a class="ui-corner-all">English</a></li><li><a class="ui-corner-all">Portuguese</a></li></ul></div>
+ <div class="form-group"><label class="control-label">Select Country :</label>
+  <span class="select2 select2-container"><span class="select2-selection select2-selection--single" role="combobox" aria-haspopup="true" tabindex="0" style="border:1px solid #999;display:inline-block;width:200px">
+   <span class="select2-selection__rendered" id="select2-country-container">Select Country</span></span></span></div>
+</form>
+<script>
+const msdd=document.getElementById('msdd'), ll=document.getElementById('langlist');
+msdd.addEventListener('click',()=>{ll.style.display='block'});
+ll.querySelectorAll('a').forEach(a=>a.addEventListener('click',e=>{e.stopPropagation();const d=document.createElement('div');d.className='ui-autocomplete-multiselect-item';d.textContent=a.textContent;msdd.appendChild(d);ll.style.display='none'}));
+const sel=document.querySelector('.select2-selection');
+sel.addEventListener('click',()=>{
+  if(document.getElementById('select2-results'))return;
+  const ul=document.createElement('ul');ul.id='select2-results';ul.className='select2-results__options lst';ul.setAttribute('role','listbox');
+  ['Australia','Denmark','India','Japan'].forEach(c=>{const li=document.createElement('li');li.className='select2-results__option';li.setAttribute('role','option');li.textContent=c;
+    li.addEventListener('click',()=>{document.getElementById('select2-country-container').textContent=c;ul.remove()});ul.appendChild(li)});
+  document.body.appendChild(ul)});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'){const u=document.getElementById('select2-results');if(u)u.remove();ll.style.display='none'}});
+</script></body></html>

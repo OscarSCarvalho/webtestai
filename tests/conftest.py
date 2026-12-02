@@ -1,0 +1,94 @@
+"""
+Configuração comum dos testes da própria ferramenta.
+
+  python -m pytest tests                  # tudo (inclui os testes lentos, que abrem navegador)
+  python -m pytest tests -m "not lento"   # só os rápidos
+  python -m pytest tests --atualizar-fotografias   # regrava as fotografias (use só de propósito)
+"""
+import functools
+import sys
+import threading
+from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+
+import pytest
+import yaml
+
+RAIZ = Path(__file__).resolve().parent.parent
+PACOTE = RAIZ / "webtestai"
+SITES = Path(__file__).resolve().parent / "regressao_web" / "sites"
+if str(PACOTE) not in sys.path:
+    sys.path.insert(0, str(PACOTE))
+
+
+def pytest_addoption(parser):
+    parser.addoption("--atualizar-fotografias", action="store_true", default=False,
+                     help="Regrava as fotografias dos testes gerados em vez de comparar")
+
+
+@pytest.fixture(autouse=True)
+def massa_de_fabrica(monkeypatch, tmp_path):
+    """Ignora a massa salva pela interface (config/massa.yaml): os testes usam sempre a de fábrica."""
+    import core.scope as scope
+    monkeypatch.setattr(scope, "MASSA_FILE", tmp_path / "massa_inexistente.yaml")
+
+
+class _Silencioso(SimpleHTTPRequestHandler):
+    def log_message(self, *args):
+        pass
+
+
+@pytest.fixture(scope="session")
+def servidores():
+    """Sobe um servidor local por site, em porta livre. Devolve {site: base_url}."""
+    ativos, bases = [], {}
+    for pasta in sorted(p for p in SITES.iterdir() if p.is_dir()):
+        handler = functools.partial(_Silencioso, directory=str(pasta))
+        srv = ThreadingHTTPServer(("127.0.0.1", 0), handler)
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+        ativos.append(srv)
+        bases[pasta.name] = f"http://127.0.0.1:{srv.server_address[1]}"
+    yield bases
+    for srv in ativos:
+        srv.shutdown()
+
+
+_GERADOS = {}
+
+
+def gerar_execucao(nome, servidores, pasta_base: Path) -> tuple[Path, str]:
+    """Roda o fluxo real (mapeamento + validador + gerador Robot) com a IA simulada.
+    Depois gera Playwright e Cypress a partir do mesmo plano, como a interface faz.
+    Devolve (pasta da execução, base_url). O resultado é reaproveitado na sessão."""
+    if nome in _GERADOS:
+        return _GERADOS[nome]
+    from regressao_web.cenarios import CENARIOS
+    import modules.ai_generator as g
+    import main as m
+    from modules.exporters import regenerate
+
+    site, escopo_fn, plano_fn, _ = CENARIOS[nome]
+    base = servidores[site]
+    pasta = pasta_base / nome
+    pasta.mkdir(parents=True, exist_ok=True)
+    escopo = pasta.parent / f"escopo_{nome}.yaml"
+    escopo.write_text(yaml.safe_dump(escopo_fn(base), allow_unicode=True), encoding="utf-8")
+
+    original_key, original_call = g.GEMINI_API_KEY, g._call_gemini
+    g.GEMINI_API_KEY = "simulada"
+    g._call_gemini = lambda result, scope: plano_fn(result, base)
+    try:
+        m.main(escopo=str(escopo), no_report=True, so_plano=True, saida=str(pasta), framework="robot")
+    finally:
+        g.GEMINI_API_KEY, g._call_gemini = original_key, original_call
+    assert (pasta / "plano.json").exists(), f"{nome}: o fluxo não gerou plano.json"
+    for fw in ("playwright", "cypress"):
+        regenerate(pasta, fw)
+    _GERADOS[nome] = (pasta, base)
+    return _GERADOS[nome]
+
+
+@pytest.fixture(scope="session")
+def execucoes(servidores, tmp_path_factory):
+    base = tmp_path_factory.mktemp("execucoes")
+    return lambda nome: gerar_execucao(nome, servidores, base)

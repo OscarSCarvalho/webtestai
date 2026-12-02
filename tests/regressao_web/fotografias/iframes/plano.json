@@ -1,0 +1,51 @@
+{
+  "cenarios": [
+    {
+      "nome": "Digitar no Single Iframe",
+      "fluxo": "single",
+      "tags": [
+        "funcional"
+      ],
+      "passos": [
+        {
+          "acao": "abrir",
+          "valor": "{BASE}/Frames.html"
+        },
+        {
+          "acao": "clicar",
+          "elemento": "E15"
+        },
+        {
+          "acao": "preencher",
+          "elemento": "E10",
+          "valor": "Oscar"
+        },
+        {
+          "acao": "verificar_valor",
+          "elemento": "E10",
+          "valor": "Oscar"
+        }
+      ]
+    },
+    {
+      "nome": "Digitar no Iframe Aninhado",
+      "fluxo": "nested",
+      "tags": [
+        "funcional"
+      ],
+      "passos": [
+        {
+          "acao": "preencher",
+          "elemento": "E11",
+          "valor": "Oscar"
+        },
+        {
+          "acao": "verificar_valor",
+          "elemento": "E11",
+          "valor": "Oscar"
+        }
+      ]
+    }
+  ],
+  "nao_cobertos": []
+}
