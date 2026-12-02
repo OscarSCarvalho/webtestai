@@ -1,0 +1,84 @@
+{
+  "cenarios": [
+    {
+      "nome": "Login Valido Abre Produtos",
+      "fluxo": "Login válido abre produtos",
+      "tags": [
+        "smoke"
+      ],
+      "passos": [
+        {
+          "acao": "preencher",
+          "elemento": "E1",
+          "valor": "oscar"
+        },
+        {
+          "acao": "preencher",
+          "elemento": "E2",
+          "valor": "secret"
+        },
+        {
+          "acao": "clicar",
+          "elemento": "E3"
+        },
+        {
+          "acao": "verificar_url",
+          "valor": "produtos"
+        }
+      ]
+    },
+    {
+      "nome": "Login Invalido Mostra Erro",
+      "fluxo": "Login inválido mostra erro",
+      "tags": [
+        "negativo"
+      ],
+      "passos": [
+        {
+          "acao": "preencher",
+          "elemento": "E1",
+          "valor": "oscar"
+        },
+        {
+          "acao": "preencher",
+          "elemento": "E2",
+          "valor": "errada"
+        },
+        {
+          "acao": "clicar",
+          "elemento": "E3"
+        },
+        {
+          "acao": "verificar_texto",
+          "valor": "Usuário ou senha inválidos"
+        }
+      ]
+    },
+    {
+      "nome": "Adicionar Produto",
+      "fluxo": "Adicionar produto muda contador para 1",
+      "tags": [
+        "funcional"
+      ],
+      "passos": [
+        {
+          "acao": "login"
+        },
+        {
+          "acao": "clicar",
+          "elemento": "E4"
+        },
+        {
+          "acao": "verificar_texto",
+          "valor": "1"
+        }
+      ]
+    }
+  ],
+  "nao_cobertos": [
+    {
+      "fluxo": "pagamento",
+      "motivo": "plano inválido: passo 1: elemento 'E999' não foi mapeado"
+    }
+  ]
+}

@@ -499,6 +499,10 @@ webtestai/                         ← raiz do repositório
 ├── .streamlit/config.toml         ← opções da interface
 ├── docs/img/                      ← prints usados no README
 ├── exemplos/                      ← escopos prontos dos sites validados
+├── pytest.ini                     ← configuração da suíte de testes da ferramenta
+├── tests/                         ← testes da própria ferramenta (python -m pytest tests)
+│   ├── unidade/                   ← validador, massa, seletores Cypress
+│   └── regressao_web/             ← sites locais, IA simulada, fotografias dos testes gerados
 │
 └── webtestai/                     ← código da ferramenta
     ├── README.md                  ← guia rápido para quem mexe no código
@@ -522,6 +526,8 @@ webtestai/                         ← raiz do repositório
     ├── cypress_runner/            ← pasta para rodar Cypress (npm install uma vez)
     └── reports/                   ← saídas (ignorado pelo git)
 ```
+
+**Antes de mexer no código**, rode `python -m pytest tests -m "not lento"` na raiz (cerca de 40 segundos). A suíte compara os testes gerados com fotografias guardadas e acusa qualquer mudança. Detalhes em [`webtestai/README.md`](webtestai/README.md#testar-mudanças).
 
 ---
 

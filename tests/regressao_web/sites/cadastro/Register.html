@@ -1,0 +1,29 @@
+<!doctype html><html><head><meta charset="utf-8"><title>Register</title></head><body>
+<style>.dropdown-menu{display:none;position:absolute;background:#eee;margin:0;padding:4px}.dropdown:hover .dropdown-menu{display:block} nav ul{list-style:none;display:flex;gap:16px;margin:0;padding:0}</style>
+<nav><ul class="nav navbar-nav"><li><a href="Index.html">Home</a></li><li><a href="Register.html">Register</a></li><li><a href="WebTable.html">WebTable</a></li>
+<li class="dropdown"><a class="dropdown-toggle" data-toggle="dropdown" href="SwitchTo.html">SwitchTo</a>
+<ul class="dropdown-menu"><li><a href="Alerts.html">Alerts</a></li><li><a href="Windows.html">Windows</a></li><li><a href="Frames.html">Frames</a></li></ul></li></ul></nav>
+<form id="basicBootstrapForm" onsubmit="event.preventDefault(); if(!document.querySelector('input[type=email]').value.includes('@')){document.getElementById('msg').textContent='Invalid email'} else {document.getElementById('msg').textContent='Enviado'}">
+ <div class="form-group"><label class="col-md-3 control-label">Full Name* </label>
+   <div class="col-md-4"><input type="text" placeholder="First Name" ng-model="FirstName" class="form-control ng-pristine" required></div>
+   <div class="col-md-4"><input type="text" placeholder="Last Name" ng-model="LastName" class="form-control ng-pristine" required></div></div>
+ <div class="form-group"><label class="col-md-3 control-label">Address</label>
+   <div class="col-md-8"><textarea class="form-control ng-pristine" ng-model="Adress"></textarea></div></div>
+ <div class="form-group"><label class="col-md-3 control-label">Email address*</label>
+   <div class="col-md-4"><input type="email" class="form-control ng-pristine" ng-model="EmailAdress"></div></div>
+ <div class="form-group"><label class="col-md-3 control-label">Phone*</label>
+   <div class="col-md-4"><input type="tel" class="form-control ng-pristine" ng-model="Phone"></div></div>
+ <div class="form-group"><label class="col-md-3 control-label">Gender*</label>
+   <div class="col-md-4"><label class="radio-inline"><input type="radio" name="radiooptions" value="Male"> Male </label>
+   <label class="radio-inline"><input type="radio" name="radiooptions" value="FeMale"> FeMale </label></div></div>
+ <div class="form-group"><label class="col-md-3 control-label">Hobbies</label>
+   <div class="col-md-4"><div class="checkbox-inline"><input type="checkbox" id="checkbox1" value="Cricket"><label>Cricket</label></div>
+   <div class="checkbox-inline"><input type="checkbox" id="checkbox2" value="Movies"><label>Movies</label></div></div></div>
+ <div class="form-group"><label class="col-md-3 control-label">Date Of Birth</label>
+   <div class="col-md-3"><select placeholder="Month" id="monthbox"><option>Month</option><option>January</option><option>February</option></select></div>
+   <div class="col-md-2"><select placeholder="Day" id="daybox"><option>Day</option><option>1</option><option>2</option></select></div></div>
+ <button type="submit" id="submitbtn" class="btn btn-primary">Submit</button>
+ <button type="button" id="Button1" class="btn btn-danger" onclick="this.form.reset()">Refresh</button>
+</form><div id="msg"></div>
+<script src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js"></script>
+</body></html>
