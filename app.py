@@ -27,7 +27,7 @@ REPORTS = PKG / "reports"
 sys.path.insert(0, str(PKG))
 
 from dotenv import dotenv_values  # noqa: E402
-from modules.exporters import FRAMEWORKS  # noqa: E402
+from modalidades.web.geradores import FRAMEWORKS  # noqa: E402
 from core.scope import load_default_massa, save_default_massa, reset_default_massa, massa_key  # noqa: E402
 
 ENV = dotenv_values(PKG / "config" / ".env")
@@ -237,7 +237,7 @@ def test_file(run_dir: Path, fw: str) -> Path:
 
 def ensure_tests(run_dir: Path, fw: str) -> Path:
     """Gera os testes do framework a partir do plano já existente (sem chamar a IA de novo)."""
-    from modules.exporters import regenerate
+    from modalidades.web.geradores import regenerate
     return regenerate(run_dir, fw)
 
 
@@ -271,7 +271,7 @@ with st.sidebar:
     SHORT = {"robot": "Robot", "playwright": "Playwright", "cypress": "Cypress"}
     fw = st.segmented_control("Framework", list(FRAMEWORKS), default="robot", key="fw",
                               format_func=lambda k: SHORT[k], label_visibility="collapsed") or "robot"
-    from modules.executor import cypress_installed
+    from modalidades.web.motor import cypress_installed
     FW_NOTES = {
         "robot": "Robot Framework: gera `.robot` com Browser Library e roda aqui.",
         "playwright": "Gera testes Python (pytest) e roda aqui.",
@@ -494,7 +494,7 @@ if plan:
     if plan["cenarios"]:
         escolhidos = [r["Cenário"] for r in edited if r["Rodar"]]
         section(3, "Rodar os testes")
-        from modules.executor import build_run
+        from modalidades.web.motor import build_run
         run = build_run(fw, tf, run_dir, browser, headed, only=escolhidos, slowmo=slowmo)
         if run is None:
             st.info("O arquivo Cypress está pronto para baixar. Para rodar aqui, instale o Cypress uma vez "
@@ -508,7 +508,7 @@ if plan:
             shutil.rmtree(run_dir / "screenshots", ignore_errors=True)
             with st.status("Executando no navegador...", expanded=True) as status:
                 code = run_streaming(cmd, st.empty(), cwd=cwd, env=env, log_path=run_dir / "execucao.log")
-                from modules.report_html import build_report
+                from nucleo.relatorio import build_report
                 build_report(run_dir, fw)
                 status.update(label="Execução finalizada", state="complete" if code == 0 else "error",
                               expanded=False)
@@ -517,7 +517,7 @@ if plan:
 
     # ── 4. Resultado ─────────────────────────────────────────────────────────
     if st.session_state.ran:
-        from modules.executor import read_results
+        from nucleo.resultados import read_results
         rfw = st.session_state.ran_fw or fw
         res = read_results(run_dir, rfw)
         if res:

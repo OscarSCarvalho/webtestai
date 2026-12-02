@@ -2,14 +2,23 @@
 
 > Documentação de uso: [README da raiz](../README.md). Este arquivo é para quem vai **mexer no código**.
 
-## Fluxo
+## Arquitetura (Fase 1)
+
+Um núcleo único e modalidades com o mesmo contrato. Hoje existe a modalidade **Web**; API e Mobile entram como novas pastas em `modalidades/`, sem mexer no núcleo.
 
 ```
-escopo → scraper.scrape() → ai_generator.generate_plan() → validate_plan() → final_steps()
-       → exporters.build_tests(framework) → executor.validate() → executor.build_run() → report_html.build_report()
+escopo → nucleo/orquestrador.executar()
+           → modalidade.mapear()            (Web: modalidades/web/mapeador.py)
+           → nucleo/orquestrador.planejar()  → ia/adaptador.planejar()  (Gemini ou plano padrão)
+           → modalidade.validar()           (Web: modalidades/web/validador.py)
+           → modalidade.gerar(framework)    (Web: modalidades/web/geradores/)
+           → modalidade.motor.validar() / executar()   (Web: modalidades/web/motor.py)
+           → nucleo/resultados.read_results() → nucleo/relatorio.build_report()
 ```
 
-A IA só **planeja** (`plano.json`), citando elementos pelo `uid`. Todo o resto é código determinístico: seletores, ajustes e a sintaxe de cada framework.
+A IA só **planeja** (`plano.json`), citando elementos pelo `uid`. Todo o resto é código determinístico: seletores, ajustes e a sintaxe de cada framework. Os contratos (`Inventario`, `PedidoIA`, `PedidoExecucao`, `Resultado`, `Modalidade`, `Motor`) estão em `nucleo/contratos.py`.
+
+Os arquivos antigos de `modules/` (`scraper`, `ai_generator`, `exporters`, `executor`, `report_html`) ainda existem só como **repasses** para os novos lugares e serão apagados numa fase seguinte. Código novo deve importar dos novos lugares. `modules/reporter.py` continua onde está.
 
 ## Rodar a partir desta pasta
 
@@ -24,7 +33,7 @@ python main.py --escopo escopo.yaml --headed --framework playwright
 python main.py https://seusite.com                                # sem escopo = smoke test
 ```
 
-A interface (`streamlit run app.py`, na raiz) chama este `main.py` com `--saida` e `--so-plano`, depois roda os testes com `executor.build_run()` e gera o relatório com `report_html.build_report()`.
+A interface (`streamlit run app.py`, na raiz) chama este `main.py` com `--saida` e `--so-plano`, depois roda os testes com `modalidades/web/motor.build_run()` e gera o relatório com `nucleo/relatorio.build_report()`.
 
 ## Onde mexer
 
@@ -32,18 +41,20 @@ A interface (`streamlit run app.py`, na raiz) chama este `main.py` com `--saida`
 |----------|---------|
 | Mudar o que é testado | `escopo.yaml` (um por sistema) |
 | Mudar a massa de dados padrão | Pela interface (*Massa de dados* → Salvar como padrão, grava `config/massa.yaml`) ou, para a massa de fábrica, `core/scope.py` → `DEFAULT_MASSA` |
-| Mudar as regras que a IA segue | `modules/ai_generator.py` → `SYSTEM_PROMPT` |
-| Mudar as validações do plano | `modules/ai_generator.py` → `validate_plan()` |
-| Mudar navegação automática / abertura de aba, lista e submenu | `modules/ai_generator.py` → `_prepare_steps()` e `final_steps()` |
-| Criar uma ação nova no plano | `ACOES` + `_step_to_robot()` em `ai_generator.py`, e `_py_step()` / `_cy_step()` em `exporters.py` |
-| Mudar o código Robot gerado | `modules/ai_generator.py` → `build_robot()` |
-| Mudar o código Playwright / Cypress gerado | `modules/exporters.py` → `build_playwright()` / `build_cypress()` |
-| Mudar a ordem de preferência dos seletores | JS: `getCssSelector()` em `modules/scraper.py`; Python: `WebElement._locator()` em `core/models.py` |
-| Mudar o que a IA recebe de cada elemento | `core/models.py` → `WebElement.for_ai()` |
-| Mudar a detecção de elementos | `modules/scraper.py` → `_JS_EXTRACT` (`isInteractive`, `getLabel`, `TRIGGER_Q`) |
-| Mudar login automático, abas/combos ou iframes | `modules/scraper.py` → `_do_login()`, `_expand_hidden()`, `_scrape_frames()` |
-| Mudar como cada framework é validado/executado | `modules/executor.py` → `validate()`, `build_run()`, `read_results()` |
-| Mudar o relatório HTML | `modules/report_html.py` |
+| Mudar as regras que a IA segue (Web) | `modalidades/web/catalogo.py` → `SYSTEM_PROMPT` |
+| Mudar o que a IA recebe (Web) | `modalidades/web/catalogo.py` → `conteudo_ia()`; de cada elemento: `core/models.py` → `WebElement.for_ai()` |
+| Mudar as validações do plano | `modalidades/web/validador.py` → `validate_plan()` |
+| Mudar navegação automática / abertura de aba, lista e submenu | `modalidades/web/validador.py` → `_prepare_steps()` e `final_steps()` |
+| Criar uma ação nova no plano | `ACOES` em `catalogo.py` + `_step_to_robot()` (`geradores/robot.py`), `_py_step()` (`geradores/playwright.py`) e `_cy_step()` (`geradores/cypress.py`) |
+| Mudar o código gerado | `modalidades/web/geradores/robot.py`, `playwright.py` ou `cypress.py` |
+| Mudar a ordem de preferência dos seletores | JS: `getCssSelector()` em `modalidades/web/mapeador.py`; Python: `WebElement._locator()` em `core/models.py` |
+| Mudar a detecção de elementos | `modalidades/web/mapeador.py` → `_JS_EXTRACT` (`isInteractive`, `getLabel`, `TRIGGER_Q`) |
+| Mudar login automático, abas/combos ou iframes | `modalidades/web/mapeador.py` → `_do_login()`, `_expand_hidden()`, `_scrape_frames()` |
+| Mudar como cada framework é validado/executado | `modalidades/web/motor.py` → `validate()`, `build_run()` |
+| Mudar a leitura de resultados | `nucleo/resultados.py` → `read_results()` |
+| Mudar o relatório HTML | `nucleo/relatorio.py` |
+| Mudar o fluxo (ordem das etapas) | `nucleo/orquestrador.py` → `executar()` e `planejar()` |
+| Trocar ou adicionar provedor de IA | `ia/provedores/<nome>.py` (com `NOME`, `disponivel()`, `descricao()`, `planejar(pedido)`) + registro em `ia/adaptador.py` → `PROVEDORES` |
 | Mudar a interface | `../app.py` (tema em `THEMES` / `PALETTE`) |
 | Trocar modelo, temperatura, esperas, bloqueio de anúncios | `config/.env` (lido em `config/settings.py`) |
 
@@ -51,15 +62,25 @@ A interface (`streamlit run app.py`, na raiz) chama este `main.py` com `--saida`
 
 | Módulo | Funções principais |
 |--------|--------------------|
-| `modules/scraper.py` | `scrape(url, extra_pages, login)` → `PageScrapeResult` com elementos visíveis, `uid`, `label`, `form_id`, `is_submit`, `abre_com`/`abre_modo`, `frame` |
-| `modules/ai_generator.py` | `generate_plan()` (Gemini, JSON com schema), `validate_plan()`, `default_plan()` (sem IA), `final_steps()`, `build_robot()` |
-| `modules/exporters.py` | `build_playwright()`, `build_cypress()`, `build_tests(framework, ...)`, `regenerate(pasta, framework)` (troca de framework sem IA), `slug()` |
-| `modules/executor.py` | `validate()`, `build_run()`, `read_results()` (Robot: `output.xml`; Playwright/Cypress: `junit.xml`), `execute_any()`, `cypress_installed()` |
-| `modules/report_html.py` | `build_report(pasta, framework)` → `relatorio.html` |
+| `nucleo/contratos.py` | `Alvo`, `Inventario`, `PedidoIA`, `RespostaIA`, `PedidoExecucao`, `Resultado`, `Modalidade`, `Motor` |
+| `nucleo/orquestrador.py` | `executar(...)` (fluxo completo; mesmos parâmetros do `main.main()`), `planejar()`, `MODALIDADES` |
+| `nucleo/resultados.py` | `read_results(pasta, framework)` → formato comum (Robot: `output.xml`; Playwright/Cypress: `junit.xml`) |
+| `nucleo/relatorio.py` | `build_report(pasta, framework)` → `relatorio.html` |
+| `ia/adaptador.py` | `planejar(pedido)`, `disponivel()`, `usar(provedor)` (testes), `registrar_uso()` → `uso_ia.json` com os tokens |
+| `ia/planejador.py` | `montar_pedido()`, `formato_massa()` (a IA recebe só o formato da massa) |
+| `ia/provedores/gemini.py` | Chamada ao Gemini com novas tentativas; `para_dialeto_gemini()` (schema padrão → formato antigo) |
+| `modalidades/web/modalidade.py` | `ModalidadeWeb` (implementa o contrato), `MotorWeb`, `inventario_de(result)` |
+| `modalidades/web/mapeador.py` | `scrape(url, extra_pages, login)` → `PageScrapeResult` com elementos visíveis, `uid`, `label`, `form_id`, `is_submit`, `abre_com`/`abre_modo`, `frame` |
+| `modalidades/web/catalogo.py` | `ACOES`, `SYSTEM_PROMPT`, `PLANO_SCHEMA` (JSON Schema padrão), `conteudo_ia()` |
+| `modalidades/web/validador.py` | `validate_plan()`, `default_plan()` (sem IA), `final_steps()`, `used_uids()` |
+| `modalidades/web/geradores/` | `build_tests(framework, ...)`, `regenerate(pasta, framework)` (troca de framework sem IA), `FRAMEWORKS`; `robot.py`, `playwright.py`, `cypress.py`, `comum.py` (`slug()`) |
+| `modalidades/web/motor.py` | `validate()`, `build_run()`, `execute_any()`, `cypress_installed()` |
 | `modules/reporter.py` | `save_elements_json()`, `print_summary()`, `open_report()` |
 | `core/models.py` | `WebElement` (`best_locator()`, `for_ai()`), `PageScrapeResult` (`by_uid()`, `to_dict()`) |
-| `core/scope.py` | `load_scope(path, url)`: escopo + massa de dados (`${LOGIN}`/`${SENHA}` = credenciais do login). `load_default_massa` / `save_default_massa` / `reset_default_massa` cuidam de `config/massa.yaml`; `massa_key` normaliza o nome do campo |
+| `core/scope.py` | `load_scope(path, url)`: escopo + massa de dados (`${LOGIN}`/`${SENHA}` = sempre as credenciais do login). `load_default_massa` / `save_default_massa` / `reset_default_massa` cuidam de `config/massa.yaml`; `massa_key` normaliza o nome do campo |
 | `core/logger.py` | Saída colorida e `⏱` tempo de cada etapa (`step()`, `elapsed()`) |
+
+**IA:** `AI_PROVIDER` (padrão `gemini`) escolhe o provedor. `GEMINI_SCHEMA=legado` (padrão) envia o schema no formato antigo, o validado nos sites reais; `GEMINI_SCHEMA=padrao` envia JSON Schema padrão (`responseJsonSchema`). Cada chamada grava `uso_ia.json` na pasta da execução com os tokens gastos.
 
 ## Conceitos importantes
 

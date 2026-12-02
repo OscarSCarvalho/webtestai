@@ -342,8 +342,10 @@ Um único arquivo, que abre em qualquer navegador e pode ser enviado por e-mail:
 escopo ─┐
         ▼
 [1 Mapeamento] → [2 IA: plano.json] → [3 Validador] → [4 Ajustes] → [5 Gerador] → [6 Validação] → [7 Execução] → [8 Relatório]
-  scraper.py       ai_generator.py      validate_plan   final_steps    exporters.py   executor.py     executor.py     report_html.py
+  mapeador.py      ia/adaptador.py      validador.py    validador.py   geradores/     motor.py        motor.py        relatorio.py
 ```
+
+Quem conduz as etapas é `nucleo/orquestrador.py`. Cada tipo de teste (hoje só Web, em `modalidades/web/`) implementa o mesmo contrato, então API e Mobile vão entrar como novas modalidades sem mudar o resto. Detalhes em [`webtestai/README.md`](webtestai/README.md).
 
 | Etapa | O que acontece |
 |-------|----------------|
@@ -508,7 +510,7 @@ webtestai/                         ← raiz do repositório
 │
 └── webtestai/                     ← código da ferramenta
     ├── README.md                  ← guia rápido para quem mexe no código
-    ├── main.py                    ← CLI: orquestra as etapas
+    ├── main.py                    ← CLI: lê os parâmetros e chama o orquestrador
     ├── escopo.yaml                ← escopo de exemplo
     ├── requirements.txt
     ├── config/
@@ -518,13 +520,24 @@ webtestai/                         ← raiz do repositório
     │   ├── models.py              ← WebElement (best_locator, for_ai) e PageScrapeResult
     │   ├── scope.py               ← leitura do escopo + massa de dados padrão
     │   └── logger.py              ← saída colorida e tempo de cada etapa
-    ├── modules/
-    │   ├── scraper.py             ← login, mapeamento, abas/combos, iframes, anúncios
-    │   ├── ai_generator.py        ← plano (IA), validador, ajustes, gerador Robot
-    │   ├── exporters.py           ← geradores Playwright e Cypress, troca de framework
-    │   ├── executor.py            ← validação, execução e leitura de resultados
-    │   ├── report_html.py         ← relatorio.html
-    │   └── reporter.py            ← elements.json e resumo no terminal
+    ├── nucleo/                    ← comum a todas as modalidades
+    │   ├── contratos.py           ← Inventario, PedidoIA, PedidoExecucao, Resultado, Modalidade, Motor
+    │   ├── orquestrador.py        ← fluxo: mapear, planejar, validar, gerar, executar, relatório
+    │   ├── resultados.py          ← leitura de resultados no formato comum
+    │   └── relatorio.py           ← relatorio.html
+    ├── ia/                        ← a IA só planeja
+    │   ├── adaptador.py           ← ponto único para qualquer provedor + registro de tokens
+    │   ├── planejador.py          ← monta o pedido; massa vai só como formato
+    │   └── provedores/gemini.py   ← chamada ao Gemini
+    ├── modalidades/
+    │   └── web/                   ← testes de navegador (API e Mobile entram aqui ao lado)
+    │       ├── modalidade.py      ← liga tudo ao contrato
+    │       ├── mapeador.py        ← login, mapeamento, abas/combos, iframes, anúncios
+    │       ├── catalogo.py        ← ações, regras da IA e schema do plano
+    │       ├── validador.py       ← validador e ajustes dos passos
+    │       ├── geradores/         ← robot.py, playwright.py, cypress.py
+    │       └── motor.py           ← validação e execução
+    ├── modules/                   ← repasses para os novos lugares (saem numa fase seguinte) + reporter.py
     ├── cypress_runner/            ← pasta para rodar Cypress (npm install uma vez)
     └── reports/                   ← saídas (ignorado pelo git)
 ```
