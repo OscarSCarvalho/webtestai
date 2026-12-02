@@ -173,7 +173,7 @@ def build_cypress(plan: dict, result: PageScrapeResult, scope: dict, output_path
          f"const URL = {_js(result.url)}",
          f"const DADOS = {json.dumps(massa, ensure_ascii=False, indent=2)}"]
     # Senha do login nunca vai escrita no teste: vem da variável de ambiente que o motor preenche
-    sec = bool(result.login) and tem_senha_login(scope)
+    sec = tem_senha_login(scope)      # mesmo sem tela de login achada: a senha não vai escrita no teste
     ler_senha = f'Cypress.env("{ENV_SENHA_LOGIN}") || ""'
     if sec and "senha" in massa:
         L[-1] = "const DADOS = " + json.dumps({**massa, "senha": MARCA}, ensure_ascii=False, indent=2).replace(

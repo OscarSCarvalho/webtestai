@@ -31,7 +31,12 @@ def processo_vivo(pid) -> bool:
         return False
     if os.name == "nt":
         import ctypes
+        from ctypes import wintypes
         k32 = ctypes.windll.kernel32
+        k32.OpenProcess.restype = wintypes.HANDLE
+        k32.OpenProcess.argtypes = (wintypes.DWORD, wintypes.BOOL, wintypes.DWORD)
+        k32.WaitForSingleObject.argtypes = (wintypes.HANDLE, wintypes.DWORD)
+        k32.CloseHandle.argtypes = (wintypes.HANDLE,)
         h = k32.OpenProcess(0x1000 | 0x100000, False, pid)        # QUERY_LIMITED_INFORMATION | SYNCHRONIZE
         if not h:
             return False

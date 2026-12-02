@@ -13,7 +13,7 @@ from regressao_web.cenarios import CENARIOS
 
 @pytest.mark.lento
 @pytest.mark.parametrize("framework", ["robot", "playwright"])
-def test_fila_roda_a_loja_com_login(framework, execucoes, tmp_path:
+def test_fila_roda_a_loja_com_login(framework, execucoes, tmp_path):
     from nucleo import armazenamento, fila
     origem, _ = execucoes("loja")
     pasta = tmp_path / f"loja_{framework}"

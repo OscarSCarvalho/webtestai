@@ -2,7 +2,7 @@
 
 > Documentação de uso: [README da raiz](../README.md). Este arquivo é para quem vai **mexer no código**.
 
-## Arquitetura (Fase 1)
+## Arquitetura (Fases 1 e 2)
 
 Um núcleo único e modalidades com o mesmo contrato. Hoje existe a modalidade **Web**; API e Mobile entram como novas pastas em `modalidades/`, sem mexer no núcleo.
 
@@ -17,6 +17,10 @@ escopo → nucleo/orquestrador.executar()
 ```
 
 A IA só **planeja** (`plano.json`), citando elementos pelo `uid`. Todo o resto é código determinístico: seletores, ajustes e a sintaxe de cada framework. Os contratos (`Inventario`, `PedidoIA`, `PedidoExecucao`, `Resultado`, `Modalidade`, `Motor`) estão em `nucleo/contratos.py`.
+
+**Fase 2 (armazenamento):** a interface não roda mais o teste dentro dela. *Rodar* chama `nucleo/fila.enfileirar()`, que grava o pedido no banco (`nucleo/armazenamento.py`, SQLite em `dados/webtestai.db`) e sobe `trabalhador.py` em segundo plano (sem janela no Windows). O trabalhador pega um pedido por vez, grava `execucao.log` enquanto roda, monta o relatório e salva os resultados e os tokens no banco. A tela só lê o status e o log. O status fica no banco: `na_fila`, `rodando`, `concluida`, `falhou`, `cancelada`. Execuções presas em `rodando` (computador desligou) viram `falhou` na próxima vez que a tela abre.
+
+**Segredos:** `nucleo/segredos.py`. Ao gravar o `escopo.yaml` de uma execução, `proteger_escopo()` move a senha do login para `config/segredos.yaml` (fora do Git) e deixa a referência `${SEGREDO:nome}`. `core/scope.load_scope()` resolve a referência só em memória. Os geradores nunca escrevem a senha: leem `WEBTESTAI_LOGIN_SENHA` (Cypress: `CYPRESS_WEBTESTAI_LOGIN_SENHA`), que `motor.env_segredos()` preenche ao rodar. Para vender, só `segredos.py` e `armazenamento.py` mudam (cofre e banco de servidor); a coluna `dono` já existe.
 
 Os arquivos antigos de `modules/` (`scraper`, `ai_generator`, `exporters`, `executor`, `report_html`) ainda existem só como **repasses** para os novos lugares e serão apagados numa fase seguinte. Código novo deve importar dos novos lugares. `modules/reporter.py` continua onde está.
 
@@ -33,7 +37,7 @@ python main.py --escopo escopo.yaml --headed --framework playwright
 python main.py https://seusite.com                                # sem escopo = smoke test
 ```
 
-A interface (`streamlit run app.py`, na raiz) chama este `main.py` com `--saida` e `--so-plano`, depois roda os testes com `modalidades/web/motor.build_run()` e gera o relatório com `nucleo/relatorio.build_report()`.
+A interface (`streamlit run app.py`, na raiz) chama este `main.py` com `--saida` e `--so-plano` para gerar o plano, e põe a execução na fila (`nucleo/fila.py`). O trabalhador roda com `modalidades/web/motor.build_run()` e gera o relatório com `nucleo/relatorio.build_report()`. Para ver erros do trabalhador: `python trabalhador.py`.
 
 ## Onde mexer
 
@@ -55,7 +59,10 @@ A interface (`streamlit run app.py`, na raiz) chama este `main.py` com `--saida`
 | Mudar o relatório HTML | `nucleo/relatorio.py` |
 | Mudar o fluxo (ordem das etapas) | `nucleo/orquestrador.py` → `executar()` e `planejar()` |
 | Trocar ou adicionar provedor de IA | `ia/provedores/<nome>.py` (com `NOME`, `disponivel()`, `descricao()`, `planejar(pedido)`) + registro em `ia/adaptador.py` → `PROVEDORES` |
-| Mudar a interface | `../app.py` (tema em `THEMES` / `PALETTE`) |
+| Mudar a interface | `../app.py` (tema em `THEMES` / `PALETTE`; telas Testar, Histórico e Ambiente) |
+| Mudar o histórico (tabelas, consultas) | `nucleo/armazenamento.py` (único lugar com SQL) |
+| Mudar como a fila roda os testes | `nucleo/fila.py` → `rodar()` e `trabalhar()` |
+| Mudar onde ficam as senhas | `nucleo/segredos.py` |
 | Trocar modelo, temperatura, esperas, bloqueio de anúncios | `config/.env` (lido em `config/settings.py`) |
 
 ## Módulos
@@ -75,6 +82,9 @@ A interface (`streamlit run app.py`, na raiz) chama este `main.py` com `--saida`
 | `modalidades/web/validador.py` | `validate_plan()`, `default_plan()` (sem IA), `final_steps()`, `used_uids()` |
 | `modalidades/web/geradores/` | `build_tests(framework, ...)`, `regenerate(pasta, framework)` (troca de framework sem IA), `FRAMEWORKS`; `robot.py`, `playwright.py`, `cypress.py`, `comum.py` (`slug()`) |
 | `modalidades/web/motor.py` | `validate()`, `build_run()`, `execute_any()`, `cypress_installed()` |
+| `nucleo/segredos.py` | `proteger_escopo()`, `resolver()`, `guardar()`, `ENV_SENHA_LOGIN`; `WEBTESTAI_COFRE` troca o arquivo |
+| `nucleo/armazenamento.py` | Tabelas `projetos`, `escopos`, `execucoes`, `resultados`, `perfis_aparelho` (android/ios); `criar_execucao()`, `pegar_proxima()` (atômico), `concluir()`, `listar()`, `importar_pastas()`; `WEBTESTAI_BANCO` troca o arquivo |
+| `nucleo/fila.py` | `enfileirar()`, `garantir_trabalhador()`, `cancelar()`, `recolher_orfas()`, `ler_log()`, `processo_vivo()` (sem dependências, Windows e Linux) |
 | `modules/reporter.py` | `save_elements_json()`, `print_summary()`, `open_report()` |
 | `core/models.py` | `WebElement` (`best_locator()`, `for_ai()`), `PageScrapeResult` (`by_uid()`, `to_dict()`) |
 | `core/scope.py` | `load_scope(path, url)`: escopo + massa de dados (`${LOGIN}`/`${SENHA}` = sempre as credenciais do login). `load_default_massa` / `save_default_massa` / `reset_default_massa` cuidam de `config/massa.yaml`; `massa_key` normaliza o nome do campo |
@@ -100,11 +110,12 @@ python -m pytest tests                  # tudo, incluindo a execução real no n
 
 | Pasta | O que garante |
 |-------|---------------|
-| `tests/unidade/` | Validador do plano, formato da massa enviado à IA, conversão de seletores para Cypress |
+| `tests/unidade/` | Validador do plano, formato da massa enviado à IA, conversão de seletores para Cypress, cofre de senhas (nenhuma senha nos testes gerados), banco e fila |
 | `tests/regressao_web/test_geracao.py` | **Fotografias:** 5 cenários (loja com login, cadastro, componentes, iframes, réplica do OrangeHRM) geram exatamente os mesmos `plano.json`, `.robot`, `test_cenarios.py`, `conftest.py` e `.cy.js` guardados em `fotografias/` |
 | `tests/regressao_web/test_execucao.py` | Marcado como `lento`: roda os testes gerados de verdade (Robot, Playwright e, se instalado, Cypress) contra os sites locais |
+| `tests/regressao_web/test_fila.py` | Marcado como `lento`: roda a loja (com login) pela fila, como a interface faz, com o trabalhador em outro processo |
 
-Os sites ficam em `tests/regressao_web/sites/` e sobem sozinhos em portas livres. A IA é simulada (`regressao_web/cenarios.py`), então os testes não gastam chamadas nem variam, e a massa salva pela interface é ignorada.
+Os sites ficam em `tests/regressao_web/sites/` e sobem sozinhos em portas livres. A IA é simulada (`regressao_web/cenarios.py`), então os testes não gastam chamadas nem variam. A massa salva pela interface é ignorada, e o banco e o cofre de senhas são arquivos temporários: a suíte nunca toca no seu histórico.
 
 Se uma fotografia falhar, o teste mostra a diferença. Mudança intencional? Regrave com `python -m pytest tests/regressao_web --atualizar-fotografias` e confira o diff no Git antes de commitar.
 
@@ -112,4 +123,4 @@ Depois da suíte, confirme nos sites reais (OrangeHRM, saucedemo, demo.automatio
 
 ## Saídas (`reports/dominio_AAAAMMDD_HHMMSS/`)
 
-`escopo.yaml`, `elements.json`, `plano.json`, testes do framework (`scenarios.robot`, `test_cenarios.py` + `conftest.py`, `cenarios.cy.js`), `relatorio.html`, `execucao.log` e, no Robot, `report.html`, `log.html` e `output.xml`.
+`escopo.yaml` (sem a senha), `elements.json`, `plano.json`, `uso_ia.json` (tokens), testes do framework (`scenarios.robot`, `test_cenarios.py` + `conftest.py`, `cenarios.cy.js`), `relatorio.html`, `execucao.log` e, no Robot, `report.html`, `log.html` e `output.xml`.

@@ -170,7 +170,7 @@ def build_playwright(plan: dict, result: PageScrapeResult, scope: dict, output_p
          f"DADOS = {json.dumps(massa, ensure_ascii=False, indent=4)}",
          ""]
     # Senha do login nunca vai escrita no teste: vem da variável de ambiente que o motor preenche
-    sec = bool(result.login) and tem_senha_login(scope)
+    sec = tem_senha_login(scope)      # mesmo sem tela de login achada: a senha não vai escrita no teste
     ler_senha = f'os.getenv("{ENV_SENHA_LOGIN}", "")'
     if sec:
         L.insert(5, "import os")

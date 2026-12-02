@@ -95,7 +95,7 @@ def build_robot(plan: dict, result: PageScrapeResult, scope: dict, output_path: 
          f"${{REGRAS_ANUNCIOS}}{SEP}" + ", ".join(f"MAP *.{h} ~NOTFOUND, MAP {h} ~NOTFOUND" for h in AD_HOSTS)]
     # Senha do login nunca vai escrita no teste: vem da variável de ambiente que o motor preenche
     segredo = f"%{{{ENV_SENHA_LOGIN}=}}"
-    sec = bool(result.login) and tem_senha_login(scope)
+    sec = tem_senha_login(scope)      # mesmo sem tela de login achada: a senha não vai escrita no teste
     for k, v in scope["massa_de_dados"].items():
         L.append(f"${{{k.upper()}}}{SEP}{segredo if (sec and k == 'senha') else _rf(v)}")
     if result.login:

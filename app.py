@@ -29,6 +29,7 @@ sys.path.insert(0, str(PKG))
 from dotenv import dotenv_values  # noqa: E402
 from modalidades.web.geradores import FRAMEWORKS  # noqa: E402
 from core.scope import load_default_massa, save_default_massa, reset_default_massa, massa_key  # noqa: E402
+from nucleo import armazenamento, fila  # noqa: E402
 
 ENV = dotenv_values(PKG / "config" / ".env")
 st.set_page_config(page_title="Web Testaí", page_icon="🤖", layout="wide")
@@ -135,7 +136,7 @@ ROBOT_SVG = f"""
 
 FORM_DEFAULTS = {"url": "", "objetivo": "", "fluxos": "", "fora": "", "extras": "",
                  "login_user": "", "login_pass": "", "max_cenarios": 8}
-RUN_DEFAULTS = {"run_dir": None, "plan": None, "ran": False, "plan_fw": None, "ran_fw": None}
+RUN_DEFAULTS = {"run_dir": None, "plan": None, "ran": False, "plan_fw": None, "ran_fw": None, "exec_id": None}
 
 def massa_rows(massa: dict) -> list:
     return [{"Campo": k, "Valor": v} for k, v in massa.items()]
@@ -177,6 +178,44 @@ if _up is not None:
     set_massa({**load_default_massa(),
                **{massa_key(k): "" if v is None else str(v)
                   for k, v in (_up.get("massa_de_dados") or {}).items() if massa_key(k)}})
+
+
+if not st.session_state.get("_importou"):                 # testes de antes da Fase 2 entram no histórico
+    st.session_state["_importou"] = True
+    try:
+        armazenamento.importar_pastas(REPORTS)
+        andamento = armazenamento.listar(limite=1, status=("rodando", "na_fila"))
+        if andamento and (Path(andamento[0]["pasta"]) / "plano.json").exists():
+            st.session_state["_abrir"] = andamento[0]     # página recarregada: volta para o teste em andamento
+    except Exception as exc:                                # histórico nunca impede de testar
+        st.toast(f"Histórico não carregado: {exc}", icon=":material/warning:")
+
+STATUS_TXT = {"na_fila": "Na fila", "rodando": "Rodando", "concluida": "Concluída", "falhou": "Falhou",
+              "cancelada": "Cancelada"}
+
+
+def tokens_txt(run_dir: Path) -> str:
+    te, ts = armazenamento.tokens_da_pasta(run_dir)
+    return f"{te + ts:,} tokens da IA ({te:,} de entrada, {ts:,} de saída)".replace(",", ".") if te or ts else ""
+
+
+def abrir_execucao(e: dict):
+    """Leva um teste do histórico para a tela Testar (plano, código e resultado)."""
+    d = Path(e["pasta"])
+    plano = d / "plano.json"
+    if not plano.exists():
+        st.error("A pasta deste teste não existe mais ou não tem plano.json.")
+        return
+    st.session_state["_abrir"] = e                       # aplicado no início da próxima execução (antes dos campos)
+    st.rerun()
+
+
+_ab = st.session_state.pop("_abrir", None)
+if _ab is not None:
+    st.session_state.update(
+        run_dir=_ab["pasta"], plan=json.loads((Path(_ab["pasta"]) / "plano.json").read_text(encoding="utf-8")),
+        plan_fw=_ab["framework"], ran=_ab["status"] in ("concluida", "falhou"), ran_fw=_ab["framework"],
+        exec_id=_ab["id"] if _ab["status"] in ("na_fila", "rodando") else None, fw=_ab["framework"], visao="Testar")
 
 
 def lines(text: str) -> list:
@@ -262,6 +301,32 @@ def section(n: int, title: str):
     st.markdown(f'<div class="wt-step-title"><span class="n">{n}</span>{title}</div>', unsafe_allow_html=True)
 
 
+@st.fragment(run_every=2)
+def acompanhar(eid: int):
+    """Mostra o andamento do teste que está na fila (atualiza sozinho a cada 2 s)."""
+    e = armazenamento.obter(eid)
+    if e is None:
+        st.session_state.exec_id = None
+        st.rerun(scope="app")
+    if e["status"] in ("na_fila", "rodando"):
+        fila.garantir_trabalhador(st.session_state.get("api_key") or "")
+        c1, c2 = st.columns([5, 1], vertical_alignment="center")
+        if e["status"] == "na_fila":
+            c1.info("Na fila: começa assim que o teste anterior terminar.", icon=":material/schedule:")
+        else:
+            c1.info(f"Rodando em {FRAMEWORKS[e['framework']]['nome']}... você pode recarregar a página "
+                    "ou ir ao Histórico: o teste continua.", icon=":material/progress_activity:")
+        if c2.button("Cancelar", icon=":material/stop:", use_container_width=True, key=f"cancelar_{eid}"):
+            fila.cancelar(eid)
+            st.rerun(scope="app")
+        st.code(fila.ler_log(Path(e["pasta"]), 22) or "Preparando...", language=None)
+        return
+    st.session_state.update(exec_id=None, ran=e["status"] in ("concluida", "falhou"), ran_fw=e["framework"])
+    if e["status"] == "cancelada":
+        st.toast("Execução cancelada", icon=":material/stop:")
+    st.rerun(scope="app")
+
+
 # ══════════════════════════════════════════════════════════════════════════════
 # Barra lateral
 # ══════════════════════════════════════════════════════════════════════════════
@@ -315,13 +380,15 @@ with st.sidebar:
 # Cabeçalho + progresso
 # ══════════════════════════════════════════════════════════════════════════════
 
-h1, h2 = st.columns([5, 2], vertical_alignment="center")
+h1, h2 = st.columns([5, 3], vertical_alignment="center")
 with h1:
     st.markdown(f"""<div class="wt-header">{ROBOT_SVG}<div>
       <div class="wt-title">Web Testaí</div>
       <div class="wt-sub">Descreva o que testar. A IA planeja, você revisa e a ferramenta roda.</div>
     </div></div>""", unsafe_allow_html=True)
 with h2:
+    st.session_state.setdefault("visao", "Testar")
+    st.segmented_control("Tela", ["Testar", "Histórico", "Ambiente"], key="visao", label_visibility="collapsed")
     b1, b2 = st.columns([3, 2])
     if b1.button("Novo teste", icon=":material/add:", use_container_width=True,
                  help="Limpa o formulário e começa do zero (os testes salvos continuam na pasta reports)"):
@@ -343,7 +410,96 @@ steps_html = "".join(
     f'<div class="wt-step {s}"><span class="dot">{i + 1}</span>{lbl}'
     f'{"<span class=bar></span>" if i < 3 else ""}</div>'
     for i, (s, lbl) in enumerate(zip(states, labels)))
-st.markdown(f'<div class="wt-steps">{steps_html}</div>', unsafe_allow_html=True)
+VISAO = st.session_state.get("visao") or "Testar"
+if VISAO == "Testar":
+    st.markdown(f'<div class="wt-steps">{steps_html}</div>', unsafe_allow_html=True)
+
+
+# ══════════════════════════════════════════════════════════════════════════════
+# Histórico
+# ══════════════════════════════════════════════════════════════════════════════
+
+if VISAO == "Histórico":
+    st.markdown('<div class="wt-step-title">Histórico de execuções</div>', unsafe_allow_html=True)
+    execs = armazenamento.listar()
+    if not execs:
+        st.info("Nenhuma execução ainda. Gere um plano em Testar e clique em Rodar.", icon=":material/history:")
+        st.stop()
+    if any(e["status"] in ("na_fila", "rodando") for e in execs):
+        fila.garantir_trabalhador(st.session_state.get("api_key") or "")
+    total_tokens = sum((e["tokens_entrada"] or 0) + (e["tokens_saida"] or 0) for e in execs)
+    st.caption(f"{len(execs)} execução(ões) · {total_tokens:,} tokens da IA no total".replace(",", "."))
+
+    def rotulo(e):
+        quando = (e["criado_em"] or "").replace("T", " ")[:16]
+        return f"#{e['id']} · {quando} · {e['projeto'] or '-'} · {FRAMEWORKS[e['framework']]['nome']}"
+
+    st.dataframe([{"#": e["id"], "Data": (e["criado_em"] or "").replace("T", " ")[:16], "Site": e["projeto"] or "-",
+                   "Framework": FRAMEWORKS[e["framework"]]["nome"], "Status": STATUS_TXT.get(e["status"], e["status"]),
+                   "Passou": f"{e['passou']}/{e['total']}" if e["total"] else "-",
+                   "Tokens IA": (e["tokens_entrada"] or 0) + (e["tokens_saida"] or 0)} for e in execs],
+                 hide_index=True, use_container_width=True)
+    por_id = {e["id"]: e for e in execs}
+    c1, c2, c3 = st.columns([4, 1, 1], vertical_alignment="bottom")
+    esc = c1.selectbox("Execução", list(por_id), format_func=lambda i: rotulo(por_id[i]))
+    if c2.button("Abrir", icon=":material/open_in_new:", type="primary", use_container_width=True):
+        abrir_execucao(por_id[esc])
+    if por_id[esc]["status"] in ("na_fila", "rodando"):
+        if c3.button("Cancelar", icon=":material/stop:", use_container_width=True):
+            fila.cancelar(esc)
+            st.rerun()
+    st.stop()
+
+
+# ══════════════════════════════════════════════════════════════════════════════
+# Ambiente
+# ══════════════════════════════════════════════════════════════════════════════
+
+def checar_ambiente() -> list:
+    """(item, ok, detalhe) para cada coisa que a ferramenta precisa."""
+    import shutil as _sh
+    out = []
+    try:
+        from playwright.sync_api import sync_playwright
+        with sync_playwright() as p:
+            caminho = Path(p.chromium.executable_path)
+        out.append(("Navegadores do Playwright", caminho.exists(),
+                    "Chromium instalado" if caminho.exists() else "Rode: python -m playwright install chromium"))
+    except Exception as exc:
+        out.append(("Navegadores do Playwright", False, f"{exc}"[:200]))
+    try:
+        import Browser as _b
+        wrapper = Path(_b.__file__).parent / "wrapper" / "node_modules"
+        out.append(("Robot Framework Browser", wrapper.exists(),
+                    "Pronto" if wrapper.exists() else "Rode uma vez: rfbrowser init"))
+    except Exception as exc:
+        out.append(("Robot Framework Browser", False, f"Não instalado ({exc})"[:200]))
+    node = _sh.which("node")
+    out.append(("Node.js (para Cypress)", bool(node), node or "Opcional. Instale em nodejs.org para usar Cypress"))
+    from modalidades.web.motor import cypress_installed
+    out.append(("Cypress", cypress_installed(),
+                "Pronto" if cypress_installed() else "Opcional: cd webtestai/cypress_runner && npm install"))
+    out.append(("Chave do Gemini", has_key(), "Configurada" if has_key() else
+                "Sem chave a ferramenta faz só smoke test. Coloque em config/.env ou na barra lateral"))
+    try:
+        n = len(armazenamento.listar(limite=100000))
+        out.append(("Banco de histórico", True, f"{armazenamento.ARQUIVO} ({n} execução(ões))"))
+    except Exception as exc:
+        out.append(("Banco de histórico", False, f"{exc}"[:200]))
+    from nucleo import segredos
+    out.append(("Cofre de senhas", True, f"{segredos.ARQUIVO}" + ("" if segredos.ARQUIVO.exists() else " (ainda vazio)")))
+    return out
+
+
+if VISAO == "Ambiente":
+    st.markdown('<div class="wt-step-title">Verificar ambiente</div>', unsafe_allow_html=True)
+    st.caption("Confere se o que a ferramenta usa está instalado nesta máquina.")
+    if st.button("Verificar agora", icon=":material/fact_check:", type="primary"):
+        with st.spinner("Verificando..."):
+            st.session_state["_ambiente"] = checar_ambiente()
+    for item, ok, det in st.session_state.get("_ambiente", []):
+        (st.success if ok else st.warning)(f"**{item}**: {det}", icon=":material/check_circle:" if ok else ":material/error:")
+    st.stop()
 
 
 # ══════════════════════════════════════════════════════════════════════════════
@@ -461,12 +617,14 @@ if plan:
             st.caption("Os arquivos são removidos do seu computador.")
             if st.button("Apagar este teste", type="primary", use_container_width=True):
                 shutil.rmtree(run_dir, ignore_errors=True)
+                armazenamento.apagar_da_pasta(run_dir)
                 st.session_state.update(RUN_DEFAULTS)
                 st.toast("Teste apagado", icon=":material/delete:")
                 st.rerun()
             if st.button(f"Apagar todos os testes gerados ({len(olds)})", use_container_width=True):
                 for d in olds:
                     shutil.rmtree(d, ignore_errors=True)
+                    armazenamento.apagar_da_pasta(d)
                 st.session_state.update(RUN_DEFAULTS)
                 st.toast(f"{len(olds)} teste(s) apagado(s)", icon=":material/delete:")
                 st.rerun()
@@ -491,6 +649,8 @@ if plan:
 
     for nc in plan.get("nao_cobertos", []):
         st.warning(f"**Não coberto:** {nc['fluxo']} — {nc['motivo']}")
+    if tokens_txt(run_dir):
+        st.caption(f":material/token: Este plano usou {tokens_txt(run_dir)}.")
 
     # ── 3. Execução ──────────────────────────────────────────────────────────
     if plan["cenarios"]:
@@ -502,19 +662,14 @@ if plan:
             st.info("O arquivo Cypress está pronto para baixar. Para rodar aqui, instale o Cypress uma vez "
                     "(precisa do Node.js):\n\n```\ncd webtestai/cypress_runner\nnpm install\n```\n"
                     "Depois reinicie a interface.", icon=":material/info:")
+        elif st.session_state.exec_id:
+            acompanhar(st.session_state.exec_id)
         elif st.button(f"Rodar {len(escolhidos)} cenário(s) em {FRAMEWORKS[fw]['nome']}", type="primary",
-                       icon=":material/play_arrow:", disabled=not escolhidos, use_container_width=True):
-            cmd, cwd, env = run
-            for old in ("output.xml", "junit.xml", "relatorio.html", "execucao.log"):   # resultado anterior não conta
-                (run_dir / old).unlink(missing_ok=True)
-            shutil.rmtree(run_dir / "screenshots", ignore_errors=True)
-            with st.status("Executando no navegador...", expanded=True) as status:
-                code = run_streaming(cmd, st.empty(), cwd=cwd, env=env, log_path=run_dir / "execucao.log")
-                from nucleo.relatorio import build_report
-                build_report(run_dir, fw)
-                status.update(label="Execução finalizada", state="complete" if code == 0 else "error",
-                              expanded=False)
-            st.session_state.update(ran=True, ran_fw=fw)
+                       icon=":material/play_arrow:", disabled=not escolhidos, use_container_width=True,
+                       help="O teste roda em segundo plano: pode recarregar a página ou ir ao Histórico."):
+            eid = fila.enfileirar(run_dir, fw, browser, headed, slowmo, escolhidos,
+                                  chave_ia=st.session_state.get("api_key") or "")
+            st.session_state.update(exec_id=eid, ran=False, ran_fw=fw)
             st.rerun()
 
     # ── 4. Resultado ─────────────────────────────────────────────────────────
@@ -554,6 +709,8 @@ if plan:
                     col.download_button(l, (run_dir / n).read_bytes(), file_name=n, icon=i,
                                         use_container_width=True,
                                         mime="text/html" if n.endswith(".html") else "text/plain")
+            if tokens_txt(run_dir):
+                st.caption(f":material/token: O plano deste teste usou {tokens_txt(run_dir)}.")
             st.caption(f"Arquivos em: {run_dir}")
         else:
             st.warning("A execução terminou sem gerar resultado: o framework parou antes de rodar os testes. "
