@@ -177,6 +177,8 @@ Os dados usados nos formulários (nome, CPF, e-mail, endereço...) ficam numa ta
 
 Sem salvar como padrão, a tabela vale só para o teste atual. Nos fluxos, cite o campo como variável: *"Cadastrar cliente com `${CPF}` e `${EMAIL}`"*. Ao carregar um escopo `.yaml`, a `massa_de_dados` dele preenche a tabela por cima do padrão.
 
+Com login no escopo, `${LOGIN}` e `${SENHA}` são **sempre** o usuário e a senha do login, mesmo que a tabela tenha outros valores. Para usar outra senha num fluxo (ex.: cadastro ou troca de senha), crie um campo próprio, como `senha_nova` → `${SENHA_NOVA}`.
+
 > **A IA não vê os valores da massa.** Ela recebe só o nome da variável e o formato (ex: `${CPF}` → `999.999.999-99`, `${NOME}` → `xxxxx`). Os valores reais entram só nos testes gerados, na sua máquina.
 
 > A interface só chama a mesma ferramenta da linha de comando (`webtestai/main.py`). Tudo fica em `webtestai/reports/`.

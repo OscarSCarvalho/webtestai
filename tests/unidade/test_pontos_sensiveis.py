@@ -90,6 +90,19 @@ def test_escopo_usa_credenciais_do_login_na_massa(tmp_path):
     assert escopo["massa_de_dados"]["nome"] == "Maria"
 
 
+def test_credenciais_do_login_vencem_a_massa_da_interface(tmp_path):
+    """A tabela da interface sempre manda login/senha de fábrica junto com o escopo.
+    Mesmo assim, ${LOGIN}/${SENHA} têm que ser as do login (bug do usuário bloqueado no saucedemo)."""
+    arq = tmp_path / "escopo.yaml"
+    arq.write_text("url: https://www.saucedemo.com/\n"
+                   "login: {usuario: standard_user, senha: secret_sauce}\n"
+                   "massa_de_dados: {login: oscar.carvalho, senha: Teste@1234, nome: Oscar}\n",
+                   encoding="utf-8")
+    massa = load_scope(str(arq))["massa_de_dados"]
+    assert (massa["login"], massa["senha"]) == ("standard_user", "secret_sauce")
+    assert massa["nome"] == "Oscar"
+
+
 # ── Seletores no Cypress ────────────────────────────────────────────────────
 @pytest.mark.parametrize("seletor, esperado", [
     ("id=user", 'cy.get("[id=\\"user\\"]")'),

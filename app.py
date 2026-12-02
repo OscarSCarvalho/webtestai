@@ -368,7 +368,9 @@ with st.form("escopo", border=False):
     with st.expander("Massa de dados", icon=":material/badge:"):
         st.caption("Dados usados nos formulários. No fluxo, use o campo como variável: "
                    "`nome` vira `${NOME}`, `email` vira `${EMAIL}`. Para criar um campo, use o + acima da tabela; "
-                   "para apagar, marque a linha e use a lixeira. A IA recebe só o formato (ex: 999.999.999-99), nunca o valor.")
+                   "para apagar, marque a linha e use a lixeira. A IA recebe só o formato (ex: 999.999.999-99), nunca o valor. "
+                   "Com usuário de login preenchido, `login` e `senha` vêm sempre do login; "
+                   "para outra senha num fluxo, crie um campo como `senha_nova`.")
         st.session_state["massa_editado"] = st.data_editor(
             st.session_state.massa, num_rows="dynamic", hide_index=True, use_container_width=True,
             key=f"massa_editor_{st.session_state.massa_ver}",
