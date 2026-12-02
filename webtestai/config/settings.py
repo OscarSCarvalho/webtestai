@@ -48,3 +48,7 @@ REPORTS_DIR.mkdir(exist_ok=True)
 AI_MODEL      = os.getenv("AI_MODEL", "gemini-3.5-flash")  # troque no .env quando sair modelo novo
 AI_MAX_TOKENS = 32768
 AI_TEMPERATURE: float = float(os.getenv("AI_TEMPERATURE", "0.2"))  # baixa = previsível, alta = criativo/aleatório
+AI_PROVIDER   = os.getenv("AI_PROVIDER", "gemini")   # provedor de IA (hoje: gemini)
+# Formato do schema enviado ao Gemini: "legado" (dialeto antigo, o validado em produção)
+# ou "padrao" (JSON Schema padrão, responseJsonSchema). Troque para "padrao" só depois de testar.
+GEMINI_SCHEMA = os.getenv("GEMINI_SCHEMA", "legado").strip().lower()

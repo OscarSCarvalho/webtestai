@@ -5,21 +5,14 @@ Uso: python main.py <URL> [opções]
 
 import sys
 import argparse
-from datetime import datetime
 from pathlib import Path
-from urllib.parse import urlparse
 
 # Garante que o projeto está no path
 sys.path.insert(0, str(Path(__file__).parent))
 
-from core import logger
-from config.settings import REPORTS_DIR, DEFAULT_BROWSER, HEADLESS
-from modules.scraper      import scrape
-from modules.ai_generator import generate_plan, build_robot, default_plan, validate_plan
-from modules.exporters    import build_tests, FRAMEWORKS
-from modules.executor     import validate, execute_any
-from core.scope           import load_scope
-from modules.reporter     import save_elements_json, print_summary, open_report
+from config.settings import DEFAULT_BROWSER
+from modalidades.web.geradores import FRAMEWORKS
+from nucleo.orquestrador import executar, pasta_da_execucao
 
 
 def parse_args():
@@ -53,12 +46,8 @@ Exemplos:
 
 
 def make_report_dir(url: str) -> Path:
-    """Cria pasta de relatório com nome: dominio_YYYYMMDD_HHMMSS"""
-    domain    = urlparse(url).netloc.replace(".", "_").replace(":", "_") or "local"
-    timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
-    report_dir = REPORTS_DIR / f"{domain}_{timestamp}"
-    report_dir.mkdir(parents=True, exist_ok=True)
-    return report_dir
+    """Compatibilidade: a pasta agora é criada pelo orquestrador."""
+    return pasta_da_execucao(url)
 
 
 def main(
@@ -91,82 +80,10 @@ def main(
     else:
         browser = browser or DEFAULT_BROWSER
 
-    logger.header(
-        "WebTestAI",
-        "Automação inteligente de testes web"
-    )
-
-    # Sem escopo explícito, usa escopo.yaml da pasta do projeto se existir
-    if escopo is None and url is None and (Path(__file__).parent / "escopo.yaml").exists():
-        escopo = str(Path(__file__).parent / "escopo.yaml")
-    scope = load_scope(escopo, url)
-    url   = scope["url"]
-    logger.info(f"Escopo: {escopo or 'nenhum (modo smoke)'}")
-
-    if saida:
-        report_dir = Path(saida)
-        report_dir.mkdir(parents=True, exist_ok=True)
-    else:
-        report_dir = make_report_dir(url)
-    logger.info(f"Pasta de saída: {report_dir}")
-    if not (report_dir / "escopo.yaml").exists():      # necessário para trocar de framework depois
-        import yaml as _yaml
-        (report_dir / "escopo.yaml").write_text(
-            _yaml.safe_dump({k: v for k, v in scope.items() if v not in (None, [], "")},
-                            allow_unicode=True, sort_keys=False), encoding="utf-8")
-
-    # ── Módulo 1: Scraping ────────────────────────────────────────────────────
-    scrape_result = scrape(
-        url          = url,
-        browser_name = browser,
-        headless     = not headed,
-        extra_pages  = scope["paginas_extras"],
-        login        = scope["login"],
-    )
-
-    # Salva JSON dos elementos
-    save_elements_json(scrape_result, report_dir / "elements.json")
-
-    if only_scrape:
-        logger.success("Modo --only-scrape: concluído.")
-        print_summary(scrape_result, report_dir, passed=True)
-        return
-
-    # ── Módulo 2: Plano (IA) + testes (código) ───────────────────────────────
-    if no_ai:
-        import json as _json
-        plan = validate_plan(default_plan(scrape_result), scrape_result, scope)
-        (report_dir / "plano.json").write_text(_json.dumps(plan, ensure_ascii=False, indent=2), encoding="utf-8")
-    else:
-        plan = generate_plan(scrape_result, scope, report_dir / "plano.json")
-    if not plan["cenarios"]:
-        logger.error("Nenhum cenário válido no plano. Revise o escopo.yaml (fluxos/paginas_extras).")
-        return
-    logger.info(f"Framework: {FRAMEWORKS[framework]['nome']}")
-    test_file = build_tests(framework, plan, scrape_result, scope, report_dir)
-
-    # ── Módulo 3: Validação + Execução ────────────────────────────────────────
-    if not validate(framework, test_file, report_dir):
-        logger.error(f"Corrija o problema acima antes de executar (veja {test_file.name}).")
-        return
-
-    if so_plano:
-        logger.success(f"Modo --so-plano: revise {report_dir / 'plano.json'} e {test_file.name}")
-        logger.elapsed()
-        return
-
-    passed = execute_any(framework, test_file, report_dir, browser, headed, slowmo)
-    from modules.report_html import build_report
-    rel = build_report(report_dir, framework)
-    if rel:
-        logger.success(f"Relatório: {rel}")
-
-    # ── Módulo 4: Relatório ───────────────────────────────────────────────────
-    print_summary(scrape_result, report_dir, passed)
-    logger.elapsed()
-
-    if not no_report:
-        open_report(report_dir)
+    # O fluxo inteiro fica no núcleo (nucleo/orquestrador.py); aqui só a linha de comando.
+    return executar(url=url, browser=browser, headed=headed, no_ai=no_ai, only_scrape=only_scrape,
+                    no_report=no_report, escopo=escopo, so_plano=so_plano, saida=saida,
+                    framework=framework, slowmo=slowmo, escopo_padrao=Path(__file__).parent / "escopo.yaml")
 
 
 if __name__ == "__main__":

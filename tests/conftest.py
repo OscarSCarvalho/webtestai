@@ -63,8 +63,9 @@ def gerar_execucao(nome, servidores, pasta_base: Path) -> tuple[Path, str]:
     if nome in _GERADOS:
         return _GERADOS[nome]
     from regressao_web.cenarios import CENARIOS
-    import modules.ai_generator as g
     import main as m
+    from ia import adaptador
+    from nucleo.contratos import RespostaIA
     from modules.exporters import regenerate
 
     site, escopo_fn, plano_fn, _ = CENARIOS[nome]
@@ -74,13 +75,19 @@ def gerar_execucao(nome, servidores, pasta_base: Path) -> tuple[Path, str]:
     escopo = pasta.parent / f"escopo_{nome}.yaml"
     escopo.write_text(yaml.safe_dump(escopo_fn(base), allow_unicode=True), encoding="utf-8")
 
-    original_key, original_call = g.GEMINI_API_KEY, g._call_gemini
-    g.GEMINI_API_KEY = "simulada"
-    g._call_gemini = lambda result, scope: plano_fn(result, base)
+    class Simulado:
+        """Provedor de IA simulado: devolve o plano fixo do cenário (sem rede, sem custo)."""
+        NOME = "simulado"
+        disponivel = staticmethod(lambda: True)
+        descricao = staticmethod(lambda: "IA simulada (testes)")
+        planejar = staticmethod(lambda pedido: RespostaIA(plano=plano_fn(pedido.inventario.fonte, base),
+                                                          provedor="simulado"))
+
+    adaptador.usar(Simulado)
     try:
         m.main(escopo=str(escopo), no_report=True, so_plano=True, saida=str(pasta), framework="robot")
     finally:
-        g.GEMINI_API_KEY, g._call_gemini = original_key, original_call
+        adaptador.usar(None)
     assert (pasta / "plano.json").exists(), f"{nome}: o fluxo não gerou plano.json"
     for fw in ("playwright", "cypress"):
         regenerate(pasta, fw)
