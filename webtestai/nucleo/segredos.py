@@ -9,13 +9,15 @@ Segredos (senhas, tokens): ficam em config/segredos.yaml, fora do Git, e nunca n
 Hoje é um arquivo local (a ferramenta roda só na sua máquina). Para vender, este módulo é o
 único lugar que muda para um cofre de segredos de verdade.
 """
+import os
 import re
 from pathlib import Path
 from urllib.parse import urlparse
 
 import yaml
 
-ARQUIVO = Path(__file__).resolve().parents[1] / "config" / "segredos.yaml"
+# WEBTESTAI_COFRE troca o arquivo (usado pelos testes da própria ferramenta)
+ARQUIVO = Path(os.environ.get("WEBTESTAI_COFRE") or Path(__file__).resolve().parents[1] / "config" / "segredos.yaml")
 ENV_SENHA_LOGIN = "WEBTESTAI_LOGIN_SENHA"        # variável lida pelos testes gerados
 MARCA = "__WEBTESTAI_SEGREDO__"                  # valor provisório trocado pela leitura da variável
 REF_RE = re.compile(r"^\$\{SEGREDO:([A-Za-z0-9_.-]+)\}$")

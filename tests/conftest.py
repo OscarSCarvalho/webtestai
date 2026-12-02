@@ -38,7 +38,9 @@ def massa_de_fabrica(monkeypatch, tmp_path, cofre_de_teste):
     import core.scope as scope
     import nucleo.segredos as segredos
     monkeypatch.setattr(scope, "MASSA_FILE", tmp_path / "massa_inexistente.yaml")
+    import nucleo.armazenamento as armazenamento
     monkeypatch.setattr(segredos, "ARQUIVO", cofre_de_teste)
+    monkeypatch.setattr(armazenamento, "ARQUIVO", tmp_path / "dados" / "webtestai.db")   # banco também é temporário
 
 
 class _Silencioso(SimpleHTTPRequestHandler):
