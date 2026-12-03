@@ -45,8 +45,12 @@ REGRAS:
    "corpo" é o JSON da requisição EM TEXTO, com os campos do schema da operação
    (ex: "{\\"nome\\": \\"${NOME}\\", \\"preco\\": 10.5}"). Variáveis SEMPRE entre aspas no JSON:
    "${id}" vira número se o valor guardado for número.
-9. Massa de dados: use as variáveis (ex: "${EMAIL}") quando o campo combinar. A massa mostra só
-   o FORMATO de cada dado (9 = dígito, x = letra), nunca o valor: não invente valores parecidos.
+9. VALOR ESCRITO NO FLUXO VEM PRIMEIRO: se o fluxo do escopo der um valor literal (ex: "usuario oscar
+   e senha secret", "preço 10.5", "id 999"), use exatamente esse valor no corpo ou nos parâmetros,
+   sem trocar por variável da massa. Isso vale principalmente para credenciais de login.
+   Massa de dados: só quando o fluxo NÃO der o valor, use as variáveis (ex: "${EMAIL}") se o campo
+   combinar. A massa mostra só o FORMATO de cada dado (9 = dígito, x = letra), nunca o valor: não
+   invente valores parecidos.
    Variáveis em MAIÚSCULAS são da massa; em minúsculas são as criadas por "guardar_como".
    Uma variável só pode ser usada DEPOIS do "guardar_como" que a cria, no mesmo cenário.
 10. Se a API exigir login por operação (ex: POST /login devolve um token): requisitar o login,
