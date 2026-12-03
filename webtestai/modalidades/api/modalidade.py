@@ -77,5 +77,5 @@ class ModalidadeApi:
     def gerar(self, plano: dict, inventario: Inventario, escopo: dict, framework: str, pasta: Path) -> Path:
         return build_tests(framework, plano, inventario.fonte, escopo, pasta)
 
-    def regenerar(self, pasta: Path, framework: str) -> Path:
-        return regenerate(pasta, framework)
+    def regenerar(self, pasta: Path, framework: str, forcar: bool = False) -> Path:
+        return regenerate(pasta, framework, forcar)

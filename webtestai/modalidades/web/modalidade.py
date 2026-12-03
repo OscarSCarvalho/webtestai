@@ -84,7 +84,7 @@ class ModalidadeWeb:
     def gerar(self, plano: dict, inventario: Inventario, escopo: dict, framework: str, pasta: Path) -> Path:
         return build_tests(framework, plano, inventario.fonte, escopo, pasta)
 
-    def regenerar(self, pasta: Path, framework: str) -> Path:
+    def regenerar(self, pasta: Path, framework: str, forcar: bool = False) -> Path:
         """Testes em outro framework para um plano já feito (sem IA nem navegador)."""
         from modalidades.web.geradores import regenerate
-        return regenerate(pasta, framework)
+        return regenerate(pasta, framework, forcar)

@@ -176,7 +176,9 @@ def rodar(execucao: dict) -> str:
     shutil.rmtree(pasta / "screenshots", ignore_errors=True)
 
     try:
-        arquivo = mod.regenerar(pasta, fw)
+        # Refaz o teste a partir do plano com o código ATUAL: a interface pode ter gerado o arquivo
+        # com código velho na memória (git pull sem reiniciar o Streamlit)
+        arquivo = mod.regenerar(pasta, fw, forcar=True)
         run = mod.motor.comando(PedidoExecucao(framework=fw, arquivo=arquivo, pasta=pasta,
                                                navegador=pedido.get("navegador") or "chromium",
                                                visivel=pedido.get("visivel", False), pausa_ms=pedido.get("pausa_ms", 0),

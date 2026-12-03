@@ -18,6 +18,9 @@ def test_fila_roda_a_loja_com_login(framework, execucoes, tmp_path):
     origem, _ = execucoes("loja")
     pasta = tmp_path / f"loja_{framework}"
     shutil.copytree(origem, pasta)
+    # Arquivo gerado por código velho (Streamlit não reiniciado): o trabalhador tem que refazer
+    from modalidades.web.geradores import FRAMEWORKS
+    (pasta / FRAMEWORKS[framework]["arquivo"]).write_text("arquivo velho, gerado por código antigo\n", encoding="utf-8")
 
     eid = fila.enfileirar(pasta, framework)
     limite = time.time() + 240

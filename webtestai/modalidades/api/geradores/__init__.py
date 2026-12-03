@@ -23,12 +23,12 @@ def build_tests(framework: str, plano: dict, api: dict, escopo: dict, pasta: Pat
     return path
 
 
-def regenerate(pasta: Path, framework: str) -> Path:
+def regenerate(pasta: Path, framework: str, forcar: bool = False) -> Path:
     """Gera os testes de outro framework a partir de operacoes.json + plano.json + escopo.yaml (sem IA)."""
     from core.scope import load_scope
     pasta = Path(pasta)
     path = pasta / FRAMEWORKS[framework]["arquivo"]
-    if path.exists():
+    if path.exists() and not forcar:     # forcar: refaz com o código atual (o trabalhador da fila usa)
         return path
     api = json.loads((pasta / "operacoes.json").read_text(encoding="utf-8"))
     plano = json.loads((pasta / "plano.json").read_text(encoding="utf-8"))
