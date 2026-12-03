@@ -171,3 +171,21 @@ def test_login_sem_guardar_o_token_ganha_o_guardar_como():
         {"acao": "autenticar", "variavel": "meu_token"}, {"acao": "requisitar", "operacao": "OP1"},
         {"acao": "verificar_status", "valor": "200"}]), api, escopo)
     assert "próprio login" in sem_login["nao_cobertos"][0]["motivo"]
+
+
+def test_erros_comuns_da_ia_no_requisitar():
+    """Visto com o Gemini: nome de variável no lugar do corpo e o formato da massa (xxxxx) como valor."""
+    from regressao_api.cenarios import OPENAPI
+    api = mapeador.mapear(OPENAPI)
+    escopo = {**ESCOPO, "ambiente_de_teste": True}
+    sem_corpo = _plano({"acao": "requisitar", "operacao": "OP2", "variavel": "token_auth"},
+                       {"acao": "verificar_status", "valor": "200"})
+    out = validador.validate_plan(sem_corpo, api, escopo)
+    assert "exige corpo e o plano não mandou" in out["nao_cobertos"][0]["motivo"]
+    negativo = {"cenarios": [{**sem_corpo["cenarios"][0], "tags": ["negativo"]}], "nao_cobertos": []}
+    assert "variavel" not in validador.validate_plan(negativo, api, escopo)["cenarios"][0]["passos"][0]
+
+    formato = _plano({"acao": "requisitar", "operacao": "OP3", "parametros": [{"nome": "nome", "valor": "xxxxx"}]},
+                     {"acao": "verificar_status", "valor": "200"})
+    passo = validador.validate_plan(formato, api, escopo)["cenarios"][0]["passos"][0]
+    assert passo["parametros"] == [{"nome": "nome", "valor": "${NOME}"}]

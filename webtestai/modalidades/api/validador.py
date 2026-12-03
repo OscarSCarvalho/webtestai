@@ -96,9 +96,53 @@ def _completar_login(passos: list, ops: dict) -> list:
     return saida
 
 
+def _formato_para_variavel(massa: dict):
+    """'xxxxx' -> '${NOME}': a IA às vezes copia o FORMATO da massa como se fosse o valor."""
+    from ia.planejador import formato_massa
+    por_formato = {}
+    for k, v in massa.items():
+        por_formato.setdefault(formato_massa(v), []).append(k)
+    unicos = {f: ks[0] for f, ks in por_formato.items() if len(ks) == 1 and f != "(vazio)" and set(f) & set("x9")}
+
+    def trocar(valor: str) -> str:
+        k = unicos.get(valor)
+        return "${" + k.upper() + "}" if k else valor
+    return trocar
+
+
+def _corrigir_requisicoes(passos: list, ops: dict, massa: dict) -> list:
+    """Ajustes automáticos nos passos 'requisitar':
+      - "variavel" no requisitar não existe (é de guardar_como/autenticar): é descartada;
+      - parâmetro/corpo com o formato da massa no lugar do valor (xxxxx) vira a variável (${NOME})."""
+    trocar = _formato_para_variavel(massa)
+    for p in passos:
+        if p["acao"] != "requisitar":
+            continue
+        p.pop("variavel", None)
+        for x in p.get("parametros", []):
+            x["valor"] = trocar(x["valor"])
+        if p.get("corpo"):
+            try:
+                dados = json.loads(p["corpo"])
+            except ValueError:
+                continue
+            def andar(no):
+                if isinstance(no, dict):
+                    return {k: andar(v) for k, v in no.items()}
+                if isinstance(no, list):
+                    return [andar(v) for v in no]
+                return trocar(no) if isinstance(no, str) else no
+            novo = andar(dados)
+            if novo != dados:
+                p["corpo"] = json.dumps(novo, ensure_ascii=False)
+    return passos
+
+
 def _validar_cenario(c: dict, ops: dict, escopo: dict) -> dict:
     massa = escopo.get("massa_de_dados") or {}
-    passos = _completar_login([_norm_passo(p) for p in c.get("passos") or [] if isinstance(p, dict)], ops)
+    negativo = any("negativ" in str(t).lower() for t in c.get("tags") or [])
+    passos = _corrigir_requisicoes([_norm_passo(p) for p in c.get("passos") or [] if isinstance(p, dict)], ops, massa)
+    passos = _completar_login(passos, ops)
     guardadas, houve_requisicao, verificacoes, ultima = set(), False, 0, None
     for i, p in enumerate(passos, start=1):
         acao = p["acao"]
@@ -132,6 +176,8 @@ def _validar_cenario(c: dict, ops: dict, escopo: dict) -> dict:
                         json.loads(VAR_RE.sub("0", p["corpo"]))
                     except ValueError:
                         raise Descartar(f"o corpo não é um JSON válido ({onde})")
+            elif op["corpo"] and op["corpo"]["obrigatorio"] and not negativo:
+                raise Descartar(f"{op['metodo']} {op['caminho']} exige corpo e o plano não mandou nenhum ({onde})")
             houve_requisicao, ultima = True, op
             continue
 

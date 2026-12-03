@@ -67,6 +67,22 @@ REGRAS:
 12. Cenários negativos (ex: corpo sem campo obrigatório, id inexistente, sem autenticação) são
    bem-vindos quando o fluxo pedir: verifique o código de erro documentado (400, 401, 404, 422).
 13. Nomes de cenários em português, curtos e únicos. Tags: smoke, funcional, contrato, negativo, seguranca.
+14. Campos de cada passo: "corpo" é SÓ o JSON enviado no requisitar (nunca um nome de variável);
+   "variavel" é SÓ para guardar_como e autenticar (nunca no requisitar); "parametros" levam o VALOR
+   real ou uma variável ${NOME}, nunca o formato da massa (xxxxx, 999).
+
+EXEMPLO de cenário bem montado (API com POST /login = OP2, POST /itens = OP4, GET /itens/{id} = OP5):
+{"nome": "Criar e consultar item", "fluxo": "...", "tags": ["funcional"], "passos": [
+  {"acao": "requisitar", "operacao": "OP2", "corpo": "{\"usuario\": \"oscar\", \"senha\": \"secret\"}"},
+  {"acao": "verificar_status", "valor": "200"},
+  {"acao": "guardar_como", "campo": "token", "variavel": "token"},
+  {"acao": "autenticar", "variavel": "token"},
+  {"acao": "requisitar", "operacao": "OP4", "corpo": "{\"nome\": \"${NOME}\", \"preco\": 10.5}"},
+  {"acao": "verificar_status", "valor": "201"},
+  {"acao": "guardar_como", "campo": "id", "variavel": "id_item"},
+  {"acao": "requisitar", "operacao": "OP5", "parametros": [{"nome": "id", "valor": "${id_item}"}]},
+  {"acao": "verificar_status", "valor": "200"},
+  {"acao": "verificar_campo", "campo": "nome", "valor": "${NOME}"}]}
 """
 
 PLANO_SCHEMA = {
@@ -86,17 +102,19 @@ PLANO_SCHEMA = {
                             "type": "object",
                             "properties": {
                                 "acao":     {"type": "string", "enum": list(ACOES.keys())},
-                                "operacao": {"type": "string", "description": "uid da operação (OP3)"},
+                                "operacao": {"type": "string", "description": "uid da operação (OP3). Só no requisitar"},
                                 "parametros": {
                                     "type": "array",
                                     "items": {"type": "object",
                                               "properties": {"nome": {"type": "string"}, "valor": {"type": "string"}},
                                               "required": ["nome", "valor"]},
                                 },
-                                "corpo":    {"type": "string", "description": "JSON da requisição, em texto"},
-                                "campo":    {"type": "string"},
+                                "corpo":    {"type": "string", "description": "Só no requisitar: o JSON enviado, "
+                                             "em texto, com os campos do schema da operação. Nunca um nome de variável"},
+                                "campo":    {"type": "string", "description": "caminho no JSON da resposta (ex: id, dados.token)"},
                                 "valor":    {"type": "string"},
-                                "variavel": {"type": "string"},
+                                "variavel": {"type": "string", "description": "Só em guardar_como e autenticar: "
+                                             "nome da variável, em minúsculas"},
                             },
                             "required": ["acao"],
                         },
