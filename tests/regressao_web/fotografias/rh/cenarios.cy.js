@@ -48,6 +48,14 @@ if (SLOWMO) {
 // Erros de JavaScript do próprio site não devem derrubar o teste
 Cypress.on('uncaught:exception', () => false)
 
+// Texto que a pessoa vê: ignora partes escondidas por CSS (ex: contador oculto ao lado do nome)
+const textoVisivel = (el) => Array.from(el.childNodes).map((n) => {
+  if (n.nodeType === 3) return n.textContent
+  if (n.nodeType !== 1) return ''
+  const st = n.ownerDocument.defaultView.getComputedStyle(n)
+  return st.display === 'none' || st.visibility === 'hidden' ? '' : textoVisivel(n)
+}).join('')
+
 describe("WebTestAI — RH", () => {
   beforeEach(() => {
     cy.intercept({ hostname: /(^|\.)(googlesyndication\.com|doubleclick\.net|googleadservices\.com|adservice\.google\.com|googletagservices\.com|fundingchoicesmessages\.google\.com|google\-analytics\.com|amazon\-adsystem\.com|adnxs\.com|taboola\.com|outbrain\.com|criteo\.com|criteo\.net|pubmatic\.com|rubiconproject\.com|media\.net|moatads\.com)$/ }, { statusCode: 204, body: '' })  // bloqueia anúncios
@@ -59,7 +67,7 @@ describe("WebTestAI — RH", () => {
     // add
     login()
     cy.get("a[href=\"pim.html\"]").click()
-    cy.contains("button:visible", new RegExp("^\\s*Add\\s*$")).click()
+    cy.get("button:visible").filter((i, el) => new RegExp("^\\s*Add\\s*$").test(textoVisivel(el))).first().click()
     cy.get("input[name=\"firstName\"]").clear().type("Teste", { parseSpecialCharSequences: false })
     cy.get("input[name=\"lastName\"]").clear().type("Automacao", { parseSpecialCharSequences: false })
     cy.get("button[type=\"submit\"]").click()
@@ -70,7 +78,7 @@ describe("WebTestAI — RH", () => {
     // neg
     login()
     cy.get("a[href=\"pim.html\"]").click()
-    cy.contains("button:visible", new RegExp("^\\s*Add\\s*$")).click()
+    cy.get("button:visible").filter((i, el) => new RegExp("^\\s*Add\\s*$").test(textoVisivel(el))).first().click()
     cy.get("button[type=\"submit\"]").click()
     cy.get('body').should('contain.text', "Required")
   })

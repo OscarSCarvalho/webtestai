@@ -37,6 +37,11 @@ class MotorWeb:
     def ler_resultado(self, pasta: Path, framework: str) -> list:
         return _motor.read_results(pasta, framework)
 
+    def comando(self, pedido: PedidoExecucao):
+        """(comando, pasta, ambiente) para a fila rodar; None se o framework não estiver instalado."""
+        return _motor.build_run(pedido.framework, pedido.arquivo, pedido.pasta, pedido.navegador, pedido.visivel,
+                                only=pedido.cenarios or None, slowmo=pedido.pausa_ms)
+
 
 class ModalidadeWeb:
     nome = "web"
@@ -78,3 +83,8 @@ class ModalidadeWeb:
 
     def gerar(self, plano: dict, inventario: Inventario, escopo: dict, framework: str, pasta: Path) -> Path:
         return build_tests(framework, plano, inventario.fonte, escopo, pasta)
+
+    def regenerar(self, pasta: Path, framework: str, forcar: bool = False) -> Path:
+        """Testes em outro framework para um plano já feito (sem IA nem navegador)."""
+        from modalidades.web.geradores import regenerate
+        return regenerate(pasta, framework, forcar)

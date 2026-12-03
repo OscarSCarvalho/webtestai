@@ -109,6 +109,22 @@ def load_scope(path: Optional[str], url: Optional[str] = None) -> dict:
         if scope["login"].get("senha"):
             scope["massa_de_dados"]["senha"] = str(scope["login"]["senha"])
 
+    # Modalidade API (Fase 3): OpenAPI, autenticação e a trava de ambiente de teste.
+    # Só aparecem no escopo de API, para o escopo da Web continuar igual.
+    if (data.get("modalidade") or "web") == "api":
+        from nucleo.segredos import resolver
+        auth = dict(data.get("autenticacao") or {})
+        for k in ("token", "senha", "valor"):
+            if auth.get(k):
+                auth[k] = resolver(auth[k])
+        scope.update({
+            "modalidade": "api",
+            "openapi": data.get("openapi") or "",
+            "autenticacao": auth or None,
+            # POST, PUT, PATCH e DELETE só rodam se o projeto for declarado ambiente de teste
+            "ambiente_de_teste": bool(data.get("ambiente_de_teste")),
+        })
+
     if not scope["url"]:
         raise ValueError("Informe a URL (na linha de comando ou no campo 'url' do escopo.yaml)")
     return scope

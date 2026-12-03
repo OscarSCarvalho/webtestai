@@ -20,8 +20,19 @@ from nucleo.contratos import Inventario, PedidoExecucao
 from nucleo.segredos import proteger_escopo
 from ia import adaptador, planejador
 from modalidades.web.modalidade import ModalidadeWeb
+from modalidades.api.modalidade import ModalidadeApi
 
-MODALIDADES = {"web": ModalidadeWeb()}
+MODALIDADES = {"web": ModalidadeWeb(), "api": ModalidadeApi()}
+
+
+def modalidade_da_pasta(pasta: Path) -> str:
+    """'web' ou 'api', pelo escopo.yaml gravado na pasta do teste."""
+    arq = Path(pasta) / "escopo.yaml"
+    if arq.exists():
+        dados = yaml.safe_load(arq.read_text(encoding="utf-8")) or {}
+        if dados.get("modalidade") in MODALIDADES:
+            return dados["modalidade"]
+    return "api" if (Path(pasta) / "operacoes.json").exists() else "web"
 
 
 def pasta_da_execucao(url: str) -> Path:
@@ -51,6 +62,9 @@ def planejar(modalidade, inventario: Inventario, escopo: dict, plano_path: Path,
         logger.info(adaptador.descricao())
         resposta = adaptador.planejar(planejador.montar_pedido(modalidade, inventario, escopo))
         plan = resposta.plano
+        # resposta original da IA, antes do validador (para entender um cenário descartado)
+        (plano_path.parent / "plano_ia.json").write_text(json.dumps(plan, ensure_ascii=False, indent=2),
+                                                         encoding="utf-8")
         if resposta.tokens_entrada or resposta.tokens_saida:
             adaptador.registrar_uso(resposta, plano_path.parent)
             logger.info(f"Tokens: {resposta.tokens_entrada} de entrada, {resposta.tokens_saida} de saída")
@@ -73,15 +87,19 @@ def executar(url=None, browser=None, headed=False, no_ai=False, only_scrape=Fals
     from modules.reporter import print_summary, open_report
     from nucleo.relatorio import build_report
 
-    mod = MODALIDADES[modalidade]
     browser = browser or DEFAULT_BROWSER
-    logger.header("WebTestAI", "Automação inteligente de testes web")
+    logger.header("WebTestAI", "Automação inteligente de testes")
 
     # Sem escopo explícito, usa escopo.yaml da pasta do projeto se existir
     if escopo is None and url is None and escopo_padrao and escopo_padrao.exists():
         escopo = str(escopo_padrao)
     scope = load_scope(escopo, url)
     url = scope["url"]
+    mod = MODALIDADES[scope.get("modalidade") or modalidade]      # o escopo diz se é Web ou API
+    if framework not in mod.frameworks:
+        primeiro = next(iter(mod.frameworks))
+        logger.warning(f"{framework} não existe para {mod.nome.upper()}: usando {mod.frameworks[primeiro]['nome']}")
+        framework = primeiro
     logger.info(f"Escopo: {escopo or 'nenhum (modo smoke)'}")
 
     if saida:
@@ -102,7 +120,8 @@ def executar(url=None, browser=None, headed=False, no_ai=False, only_scrape=Fals
 
     if only_scrape:
         logger.success("Modo --only-scrape: concluído.")
-        print_summary(inventario.fonte, report_dir, passed=True)
+        if mod.nome == "web":
+            print_summary(inventario.fonte, report_dir, passed=True)
         return
 
     # ── 2. Plano (IA) + testes (código) ──────────────────────────────────────
@@ -130,7 +149,10 @@ def executar(url=None, browser=None, headed=False, no_ai=False, only_scrape=Fals
         logger.success(f"Relatório: {rel}")
 
     # ── 4. Relatório ──────────────────────────────────────────────────────────
-    print_summary(inventario.fonte, report_dir, passed)
+    if mod.nome == "web":
+        print_summary(inventario.fonte, report_dir, passed)
+    else:
+        logger.success(f"Pasta: {report_dir}") if passed else logger.warning(f"Houve falhas. Pasta: {report_dir}")
     logger.elapsed()
 
     if not no_report:

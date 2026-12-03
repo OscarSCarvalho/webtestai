@@ -1,0 +1,106 @@
+{
+  "operation": "PUT /itens/{id}",
+  "method": "PUT",
+  "path_template": "/itens/{id}",
+  "fingerprint": "83f5a5de",
+  "case_id": "4su9Ft",
+  "code_sample": "curl -X PUT -H 'Authorization: [Filtered]' http://127.0.0.1:8770/itens/1",
+  "sequence": [
+    {
+      "method": "PUT",
+      "url": "http://127.0.0.1:8770/itens/1",
+      "url_template": "http://127.0.0.1:8770/itens/{id}",
+      "headers": {
+        "User-Agent": "schemathesis/4.34.4",
+        "Accept-Encoding": "gzip, deflate",
+        "Accept": "*/*",
+        "Connection": "keep-alive",
+        "Authorization": "[Filtered]",
+        "X-Schemathesis-TestCaseId": "4su9Ft",
+        "Content-Length": "0"
+      },
+      "response": {
+        "status_code": 200,
+        "headers": {
+          "server": "BaseHTTP/0.6 Python/3.13.18",
+          "date": "Thu, 03 Dec 2026 20:04:40 GMT",
+          "content-type": "application/json; charset=utf-8",
+          "content-length": "33"
+        },
+        "body": "{\"id\": 1, \"nome\": \"\", \"preco\": 0}"
+      },
+      "link": null,
+      "checks": [
+        {
+          "name": "negative_data_rejection",
+          "status": "failure",
+          "message": "Schema-violating request accepted\n\nInvalid data should have been rejected\nExpected: 400, 401, 403, 404, 405, 406, 409, 415, 422, 428, 429, 5xx\nInvalid component: Missing request body"
+        }
+      ],
+      "meta": {
+        "generation": {
+          "time": 1.4915000065229833e-05,
+          "mode": "negative"
+        },
+        "components": {
+          "PATH": "positive",
+          "HEADER": "positive",
+          "BODY": "negative"
+        },
+        "phase": {
+          "name": "coverage",
+          "data": {
+            "type": "CoveragePhaseData",
+            "description": "Missing request body",
+            "location": null,
+            "parameter": null,
+            "parameter_location": "BODY",
+            "scenario": "missing_parameter"
+          }
+        },
+        "pool_draws": [
+          {
+            "location": "path",
+            "parameter_name": "id",
+            "resource_name": "Item",
+            "resource_field": "id",
+            "source_operation": "POST /itens",
+            "source_status": 201,
+            "source_identity": null,
+            "source_input": false,
+            "source_query": null
+          }
+        ],
+        "pool_misses": [],
+        "semantic_draws": [],
+        "dictionary_draws": [],
+        "constants_draws": [],
+        "raw_containers": {
+          "PATH": {
+            "id": 1
+          },
+          "HEADER": {
+            "Authorization": "[Filtered]"
+          }
+        }
+      },
+      "path": "/itens/{id}",
+      "path_parameters": {
+        "id": "1"
+      },
+      "query": {},
+      "case_headers": {
+        "Authorization": "[Filtered]"
+      },
+      "cookies": {},
+      "case_body": {
+        "encoding": "none"
+      },
+      "media_type": null,
+      "parent_index": null,
+      "auth_identity": null,
+      "operation": "PUT /itens/{id}"
+    }
+  ],
+  "aliases": []
+}

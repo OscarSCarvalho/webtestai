@@ -223,6 +223,8 @@ def execute_any(framework: str, test_file: Path, output_dir: Path, browser: str 
             print(line, end="")
             log.write(line)
         proc.wait()
+    from nucleo.segredos import limpar_saidas, valores_do_ambiente
+    limpar_saidas(output_dir, valores_do_ambiente(env))     # senha nunca fica no output.xml / log.html
     passed = proc.returncode == 0
     (logger.success if passed else logger.warning)(
         "Todos os testes passaram! ✓" if passed else f"Alguns testes falharam (código {proc.returncode})")

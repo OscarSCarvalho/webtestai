@@ -309,6 +309,11 @@ _JS_EXTRACT = r"""
             role:          role,
             element_type:  elementType,
             text:          (tag === 'select' ? null : (rawText || null)),
+            // Texto escondido por CSS dentro do elemento (ex: contador oculto ao lado de "Email"):
+            // o :text-is do Playwright compara o texto inteiro e não acharia o elemento
+            texto_oculto:  !!rawText && tag !== 'select' &&
+                           ((el.textContent || '').replace(/\s+/g, ' ').trim().toLowerCase() !==
+                            (el.innerText || '').replace(/\s+/g, ' ').trim().toLowerCase()),
             id:            id,
             name:          el.getAttribute('name')        || null,
             placeholder:   el.getAttribute('placeholder') || null,
@@ -599,6 +604,7 @@ def scrape(
                 tag           = raw.get("tag", ""),
                 element_type  = el_type,
                 text          = raw.get("text"),
+                texto_oculto  = raw.get("texto_oculto", False),
                 id            = raw.get("id"),
                 name          = raw.get("name"),
                 placeholder   = raw.get("placeholder"),

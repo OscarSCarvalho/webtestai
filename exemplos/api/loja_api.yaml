@@ -1,0 +1,25 @@
+# Loja API — API local de demonstração que vem com o Web Testaí
+# Cobre: saúde da API, login por token, criar → consultar → apagar item, erros 401/404/422
+# Validado: todos os cenários passando em Robot Framework e pytest (suíte tests/regressao_api).
+#
+# 1. Suba a API num terminal (deixe aberto):  python tests/regressao_api/servidor_api.py
+# 2. Na interface: escolha "API" no topo do formulário e carregue este arquivo em Escopo salvo.
+#    Na linha de comando: python main.py --escopo exemplos/api/loja_api.yaml --framework pytest
+
+modalidade: api
+url: http://127.0.0.1:8770
+openapi: http://127.0.0.1:8770/openapi.json
+objetivo: Loja API de demonstração. Validar a saúde da API, o login por token e o ciclo de vida de um item.
+fluxos:
+- GET /saude deve responder 200 com status ok dentro de 2 segundos
+- Login com usuario oscar e senha secret devolve um token; login com senha errada devolve 401
+- Com o token do login, criar um item com o nome da massa e preço 10.5 (201), consultar pelo id
+  (200, mesmo nome), apagar (204) e consultar de novo (404)
+- Criar item sem token deve devolver 401
+- Criar item sem o preço deve devolver 422
+- Buscar itens pelo nome deve devolver uma lista no formato do contrato
+fora_do_escopo:
+- Alterar item (PUT)
+# POST, PUT, PATCH e DELETE só rodam com esta marca. Use só em API de teste, nunca em produção.
+ambiente_de_teste: true
+max_cenarios: 8

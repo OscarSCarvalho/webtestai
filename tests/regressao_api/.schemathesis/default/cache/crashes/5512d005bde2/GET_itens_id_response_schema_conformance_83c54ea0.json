@@ -1,0 +1,100 @@
+{
+  "operation": "GET /itens/{id}",
+  "method": "GET",
+  "path_template": "/itens/{id}",
+  "fingerprint": "83c54ea0",
+  "case_id": "6OSHaS",
+  "code_sample": "curl -X GET -H 'Authorization: [Filtered]' http://127.0.0.1:8770/itens/2",
+  "sequence": [
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:8770/itens/2",
+      "url_template": "http://127.0.0.1:8770/itens/{id}",
+      "headers": {
+        "User-Agent": "schemathesis/4.34.4",
+        "Accept-Encoding": "gzip, deflate",
+        "Accept": "*/*",
+        "Connection": "keep-alive",
+        "Authorization": "[Filtered]",
+        "X-Schemathesis-TestCaseId": "6OSHaS"
+      },
+      "response": {
+        "status_code": 200,
+        "headers": {
+          "server": "BaseHTTP/0.6 Python/3.13.18",
+          "date": "Thu, 03 Dec 2026 20:04:40 GMT",
+          "content-type": "application/json; charset=utf-8",
+          "content-length": "37"
+        },
+        "body": "{\"id\": 2, \"nome\": \"\", \"preco\": false}"
+      },
+      "link": null,
+      "checks": [
+        {
+          "name": "response_schema_conformance",
+          "status": "failure",
+          "message": "Response violates schema\n\nfalse is not of type \"number\"\n\nValidated against the response schema for status code 200.\n\nSchema at /properties/preco:\n\n    {\n        \"type\": \"number\"\n    }\n\nValue:\n\n    false"
+        }
+      ],
+      "meta": {
+        "generation": {
+          "time": 0.00022892100002991356,
+          "mode": "positive"
+        },
+        "components": {
+          "PATH": "positive"
+        },
+        "phase": {
+          "name": "coverage",
+          "data": {
+            "type": "CoveragePhaseData",
+            "description": "Default positive test case",
+            "location": null,
+            "parameter": null,
+            "parameter_location": null,
+            "scenario": "default_positive_test"
+          }
+        },
+        "pool_draws": [
+          {
+            "location": "path",
+            "parameter_name": "id",
+            "resource_name": "Item",
+            "resource_field": "id",
+            "source_operation": "POST /itens",
+            "source_status": 201,
+            "source_identity": null,
+            "source_input": false,
+            "source_query": null
+          }
+        ],
+        "pool_misses": [],
+        "semantic_draws": [],
+        "dictionary_draws": [],
+        "constants_draws": [],
+        "raw_containers": {
+          "PATH": {
+            "id": 2
+          }
+        }
+      },
+      "path": "/itens/{id}",
+      "path_parameters": {
+        "id": "2"
+      },
+      "query": {},
+      "case_headers": {
+        "Authorization": "[Filtered]"
+      },
+      "cookies": {},
+      "case_body": {
+        "encoding": "none"
+      },
+      "media_type": null,
+      "parent_index": null,
+      "auth_identity": null,
+      "operation": "GET /itens/{id}"
+    }
+  ],
+  "aliases": []
+}

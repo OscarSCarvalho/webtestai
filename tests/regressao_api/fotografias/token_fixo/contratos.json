@@ -1,0 +1,88 @@
+{
+ "OP4": {
+  "201": {
+   "type": "object",
+   "required": [
+    "id",
+    "nome",
+    "preco"
+   ],
+   "properties": {
+    "id": {
+     "type": "integer"
+    },
+    "nome": {
+     "type": "string"
+    },
+    "preco": {
+     "type": "number"
+    }
+   }
+  },
+  "401": {
+   "type": "object",
+   "required": [
+    "erro"
+   ],
+   "properties": {
+    "erro": {
+     "type": "string"
+    }
+   }
+  },
+  "422": {
+   "type": "object",
+   "required": [
+    "erro"
+   ],
+   "properties": {
+    "erro": {
+     "type": "string"
+    }
+   }
+  }
+ },
+ "OP6": {
+  "200": {
+   "type": "object",
+   "required": [
+    "id",
+    "nome",
+    "preco"
+   ],
+   "properties": {
+    "id": {
+     "type": "integer"
+    },
+    "nome": {
+     "type": "string"
+    },
+    "preco": {
+     "type": "number"
+    }
+   }
+  },
+  "401": {
+   "type": "object",
+   "required": [
+    "erro"
+   ],
+   "properties": {
+    "erro": {
+     "type": "string"
+    }
+   }
+  },
+  "404": {
+   "type": "object",
+   "required": [
+    "erro"
+   ],
+   "properties": {
+    "erro": {
+     "type": "string"
+    }
+   }
+  }
+ }
+}

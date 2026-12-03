@@ -109,3 +109,58 @@ def gerar_execucao(nome, servidores, pasta_base: Path) -> tuple[Path, str]:
 def execucoes(servidores, tmp_path_factory):
     base = tmp_path_factory.mktemp("execucoes")
     return lambda nome: gerar_execucao(nome, servidores, base)
+
+
+# ── API (Fase 3) ─────────────────────────────────────────────────────────────
+
+@pytest.fixture(scope="session")
+def api_local():
+    """Loja API local (tests/regressao_api/servidor_api.py) em porta livre. Devolve a base_url."""
+    from regressao_api.servidor_api import subir
+    srv, base = subir()
+    yield base
+    srv.shutdown()
+
+
+_GERADOS_API = {}
+
+
+def gerar_execucao_api(nome, base, pasta_base: Path) -> tuple[Path, str]:
+    """Fluxo real da API (OpenAPI + validador + gerador Robot) com a IA simulada; depois o pytest
+    a partir do mesmo plano, como a interface faz ao trocar de framework."""
+    if nome in _GERADOS_API:
+        return _GERADOS_API[nome]
+    from regressao_api.cenarios import CENARIOS
+    import main as m
+    from ia import adaptador
+    from nucleo.contratos import RespostaIA
+    from modalidades.api.geradores import regenerate
+
+    escopo_fn, plano_fn, _ = CENARIOS[nome]
+    pasta = pasta_base / nome
+    pasta.mkdir(parents=True, exist_ok=True)
+    escopo = pasta.parent / f"escopo_{nome}.yaml"
+    escopo.write_text(yaml.safe_dump(escopo_fn(base), allow_unicode=True), encoding="utf-8")
+
+    class Simulado:
+        NOME = "simulado"
+        disponivel = staticmethod(lambda: True)
+        descricao = staticmethod(lambda: "IA simulada (testes)")
+        planejar = staticmethod(lambda pedido: RespostaIA(plano=plano_fn(pedido.inventario.fonte, base),
+                                                          provedor="simulado"))
+
+    adaptador.usar(Simulado)
+    try:
+        m.main(escopo=str(escopo), no_report=True, so_plano=True, saida=str(pasta), framework="robot")
+    finally:
+        adaptador.usar(None)
+    assert (pasta / "plano.json").exists(), f"{nome}: o fluxo não gerou plano.json"
+    regenerate(pasta, "pytest")
+    _GERADOS_API[nome] = (pasta, base)
+    return _GERADOS_API[nome]
+
+
+@pytest.fixture(scope="session")
+def execucoes_api(api_local, tmp_path_factory):
+    base = tmp_path_factory.mktemp("execucoes_api")
+    return lambda nome: gerar_execucao_api(nome, api_local, base)

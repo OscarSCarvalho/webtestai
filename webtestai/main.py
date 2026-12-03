@@ -12,6 +12,7 @@ sys.path.insert(0, str(Path(__file__).parent))
 
 from config.settings import DEFAULT_BROWSER
 from modalidades.web.geradores import FRAMEWORKS
+from modalidades.api.geradores import FRAMEWORKS as FRAMEWORKS_API
 from nucleo.orquestrador import executar, pasta_da_execucao
 
 
@@ -26,12 +27,14 @@ Exemplos:
   python main.py https://meusite.com                 (sem escopo = só smoke test)
   python main.py https://meusite.com --only-scrape
   python main.py https://meusite.com --no-ai --browser firefox
+  python main.py --escopo exemplos/api/loja_api.yaml --framework pytest   (API REST, a partir do OpenAPI)
         """,
     )
     parser.add_argument("url", nargs="?", default=None, help="URL (opcional se estiver no escopo.yaml)")
     parser.add_argument("--escopo",     default=None, help="Arquivo YAML com objetivo, fluxos e login (a diretriz da IA)")
-    parser.add_argument("--framework",  default="robot", choices=list(FRAMEWORKS),
-                        help="Framework dos testes gerados (padrão: robot)")
+    parser.add_argument("--framework",  default="robot", choices=list(dict.fromkeys([*FRAMEWORKS, *FRAMEWORKS_API])),
+                        help="Framework dos testes gerados (padrão: robot). Web: robot, playwright, cypress; "
+                             "API (escopo com modalidade: api): robot, pytest")
     parser.add_argument("--saida",      default=None, help="Pasta de saída (padrão: reports/dominio_data)")
     parser.add_argument("--so-plano",   action="store_true", help="Gera plano.json e scenarios.robot mas não executa")
     parser.add_argument("--only-scrape",action="store_true", help="Só captura elementos, não executa testes")

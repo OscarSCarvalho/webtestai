@@ -9,3 +9,8 @@ python-dotenv>=1.0.0
 rich>=13.7.0
 streamlit>=1.40
 pytest>=8.0
+# API REST (Fase 3)
+robotframework-requests>=0.9
+httpx>=0.27
+jsonschema>=4.0
+# schemathesis   (opcional: checagem extra de contrato da API; pip install schemathesis)

@@ -1,0 +1,20 @@
+# Loja API com autenticação configurada no escopo (sem passo de login no plano)
+# O token vai para o cofre (config/segredos.yaml) na primeira execução e os testes gerados
+# o leem da variável WEBTESTAI_API_SEGREDO. Nenhum arquivo do teste fica com o token.
+#
+# 1. Suba a API:  python tests/regressao_api/servidor_api.py
+# 2. Carregue este arquivo na interface (modalidade API) ou rode:
+#    python main.py --escopo exemplos/api/loja_api_token.yaml
+
+modalidade: api
+url: http://127.0.0.1:8770
+openapi: http://127.0.0.1:8770/openapi.json
+objetivo: Criar e alterar itens usando o token fixo da API de demonstração.
+fluxos:
+- Criar um item (201) e alterar o nome dele (200), conferindo o nome novo
+- Listar itens deve devolver uma lista no formato do contrato
+autenticacao:
+  tipo: bearer          # bearer | api_key | basic | nenhuma
+  token: token-fixo     # pode ficar aqui: ao rodar, vai para o cofre e o escopo do teste guarda só a referência
+ambiente_de_teste: true
+max_cenarios: 4

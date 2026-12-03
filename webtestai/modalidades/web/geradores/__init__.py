@@ -24,7 +24,7 @@ def build_tests(framework: str, plan: dict, result: PageScrapeResult, scope: dic
     return path
 
 
-def regenerate(run_dir: Path, framework: str) -> Path:
+def regenerate(run_dir: Path, framework: str, forcar: bool = False) -> Path:
     """
     Gera os testes de outro framework para um teste já mapeado/planejado,
     a partir de elements.json + plano.json + escopo.yaml (sem chamar a IA nem o navegador).
@@ -32,7 +32,7 @@ def regenerate(run_dir: Path, framework: str) -> Path:
     from core.models import WebElement
     from core.scope import load_scope
     path = run_dir / FRAMEWORKS[framework]["arquivo"]
-    if path.exists():
+    if path.exists() and not forcar:     # forcar: refaz com o código atual (o trabalhador da fila usa)
         return path
     data = json.loads((run_dir / "elements.json").read_text(encoding="utf-8"))
     fields = WebElement.__dataclass_fields__

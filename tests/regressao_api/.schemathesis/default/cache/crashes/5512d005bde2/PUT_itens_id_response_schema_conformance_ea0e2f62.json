@@ -1,0 +1,321 @@
+{
+  "operation": "PUT /itens/{id}",
+  "method": "PUT",
+  "path_template": "/itens/{id}",
+  "fingerprint": "ea0e2f62",
+  "case_id": "oh5KEU",
+  "code_sample": "curl -X POST -H 'Authorization: [Filtered]' -H 'Content-Type: application/json' -d '{\"null\": {\"j6\": {}, \"_\\u00db\\u00a3\\u008d\\uda99\\udcea\": 455, \"\": []}, \"\\u0098\\udb90\\udcd8$\\u0016\\u00da\": [null, 1.1, true], \"\\u0003\\u00caxV#\\u00f8\": {}, \"\\u00cc\\u0014v\\udae9\\udcf5\\u00fd\\uda40\\udc3f\\u0004CXP\": false, \"nome\": \"\\u0081\\u0011J\\u00bb\", \"preco\": -7.460707499527893e-298}' http://127.0.0.1:8770/itens\ncurl -X GET -H 'Authorization: [Filtered]' http://127.0.0.1:8770/itens/8\ncurl -X PUT -H 'Authorization: [Filtered]' -H 'Content-Type: application/json' -d '{\"\": {}, \"W\\u00e3\\u00b4\\u193c\\u00d5\\ud855\\uddc0\\u001e1\\u00e5\\ud854\\ude9d1\\u0095\\u0017\\u0088\\u00f2\\u0017\": [[1.2769813679071245e-196, -1.9, false], true, -136228], \";\": {}, \"\\u008c\\u00b0\\u00a6\": [{\"\\n\\u00d0\\ud8f2\\udfd8\\ud8cf\\udc47\\u00daH\\u0081\\u000f\\u00a4\\u0093\": -154793368}, 2.5537638406112824e+16, [-2.8343795558554833e-263]], \"\\udbd1\\udcf8\\ud911\\ude23\": [], \"nome\": [[false, null, \"\\u0084h\\u00cd\"]], \"preco\": {\"\\u00a8o\": null}}' http://127.0.0.1:8770/itens/8",
+  "sequence": [
+    {
+      "method": "POST",
+      "url": "http://127.0.0.1:8770/itens",
+      "url_template": "http://127.0.0.1:8770/itens",
+      "headers": {
+        "User-Agent": "schemathesis/4.34.4",
+        "Accept-Encoding": "gzip, deflate",
+        "Accept": "*/*",
+        "Connection": "keep-alive",
+        "Authorization": "[Filtered]",
+        "X-Schemathesis-TestCaseId": "xmAsd9",
+        "Content-Type": "application/json",
+        "Content-Length": "279"
+      },
+      "response": {
+        "status_code": 201,
+        "headers": {
+          "server": "BaseHTTP/0.6 Python/3.13.18",
+          "date": "Thu, 03 Dec 2026 20:04:40 GMT",
+          "content-type": "application/json; charset=utf-8",
+          "location": "/itens/8",
+          "content-length": "66"
+        },
+        "body": "{\"id\": 8, \"nome\": \"\u0081\\u0011J\u00bb\", \"preco\": -7.460707499527893e-298}"
+      },
+      "link": null,
+      "checks": [],
+      "meta": {
+        "generation": {
+          "time": 0.0034625060000053054,
+          "mode": "positive"
+        },
+        "components": {
+          "BODY": "positive"
+        },
+        "phase": {
+          "name": "stateful",
+          "data": {
+            "type": "StatefulPhaseData",
+            "description": "Positive test case",
+            "location": null,
+            "parameter": null,
+            "parameter_location": null,
+            "mutations": []
+          }
+        },
+        "pool_draws": [],
+        "pool_misses": [],
+        "semantic_draws": [
+          {
+            "path": [
+              "nome"
+            ],
+            "type_token": "string",
+            "format_token": null,
+            "pattern_hash": null,
+            "normalized_name": "nome",
+            "value": "\u0081\u0011J\u00bb",
+            "source_operation": "POST /itens"
+          }
+        ],
+        "dictionary_draws": [],
+        "constants_draws": [],
+        "raw_containers": {}
+      },
+      "path": "/itens",
+      "path_parameters": {},
+      "query": {},
+      "case_headers": {
+        "Authorization": "[Filtered]"
+      },
+      "cookies": {},
+      "case_body": {
+        "encoding": "json",
+        "value": {
+          "null": {
+            "j6": {},
+            "_\u00db\u00a3\u008d\uda99\udcea": 455,
+            "": []
+          },
+          "\u0098\udb90\udcd8$\u0016\u00da": [
+            null,
+            1.1,
+            true
+          ],
+          "\u0003\u00caxV#\u00f8": {},
+          "\u00cc\u0014v\udae9\udcf5\u00fd\uda40\udc3f\u0004CXP": false,
+          "nome": "\u0081\u0011J\u00bb",
+          "preco": -7.460707499527893e-298
+        }
+      },
+      "media_type": "application/json",
+      "parent_index": null,
+      "auth_identity": null,
+      "operation": "POST /itens"
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:8770/itens/8",
+      "url_template": "http://127.0.0.1:8770/itens/{id}",
+      "headers": {
+        "User-Agent": "schemathesis/4.34.4",
+        "Accept-Encoding": "gzip, deflate",
+        "Accept": "*/*",
+        "Connection": "keep-alive",
+        "Authorization": "[Filtered]",
+        "X-Schemathesis-TestCaseId": "RWaGsB"
+      },
+      "response": {
+        "status_code": 200,
+        "headers": {
+          "server": "BaseHTTP/0.6 Python/3.13.18",
+          "date": "Thu, 03 Dec 2026 20:04:40 GMT",
+          "content-type": "application/json; charset=utf-8",
+          "content-length": "66"
+        },
+        "body": "{\"id\": 8, \"nome\": \"\u0081\\u0011J\u00bb\", \"preco\": -7.460707499527893e-298}"
+      },
+      "link": {
+        "operationId": "POST /itens -> [201] X-Inferred-Link-0 -> GET /itens/{id}",
+        "parameters": {
+          "path.id": "$response.header.Location#regex:^(?:https?://[^/]+)?/itens/([^/?#]+)"
+        }
+      },
+      "checks": [],
+      "meta": {
+        "generation": {
+          "time": 0.00029938700004095153,
+          "mode": "positive"
+        },
+        "components": {},
+        "phase": {
+          "name": "stateful",
+          "data": {
+            "type": "StatefulPhaseData",
+            "description": "Positive test case",
+            "location": null,
+            "parameter": null,
+            "parameter_location": null,
+            "mutations": []
+          }
+        },
+        "pool_draws": [],
+        "pool_misses": [],
+        "semantic_draws": [],
+        "dictionary_draws": [],
+        "constants_draws": [],
+        "raw_containers": {}
+      },
+      "path": "/itens/{id}",
+      "path_parameters": {
+        "id": "8"
+      },
+      "query": {},
+      "case_headers": {
+        "Authorization": "[Filtered]"
+      },
+      "cookies": {},
+      "case_body": {
+        "encoding": "none"
+      },
+      "media_type": null,
+      "parent_index": 0,
+      "auth_identity": null,
+      "operation": "GET /itens/{id}"
+    },
+    {
+      "method": "PUT",
+      "url": "http://127.0.0.1:8770/itens/8",
+      "url_template": "http://127.0.0.1:8770/itens/{id}",
+      "headers": {
+        "User-Agent": "schemathesis/4.34.4",
+        "Accept-Encoding": "gzip, deflate",
+        "Accept": "*/*",
+        "Connection": "keep-alive",
+        "Authorization": "[Filtered]",
+        "X-Schemathesis-TestCaseId": "oh5KEU",
+        "Content-Type": "application/json",
+        "Content-Length": "430"
+      },
+      "response": {
+        "status_code": 200,
+        "headers": {
+          "server": "BaseHTTP/0.6 Python/3.13.18",
+          "date": "Thu, 03 Dec 2026 20:04:40 GMT",
+          "content-type": "application/json; charset=utf-8",
+          "content-length": "67"
+        },
+        "body": "{\"id\": 8, \"nome\": [[false, null, \"\u0084h\u00cd\"]], \"preco\": {\"\u00a8o\": null}}"
+      },
+      "link": {
+        "operationId": "GET /itens/{id} -> [200] PutItem -> PUT /itens/{id}",
+        "parameters": {
+          "path.id": "$response.body#/id"
+        }
+      },
+      "checks": [
+        {
+          "name": "response_schema_conformance",
+          "status": "failure",
+          "message": "Response violates schema\n\n{\"\u00a8o\":null} is not of type \"number\"\n\nValidated against the response schema for status code 200.\n\nSchema at /properties/preco:\n\n    {\n        \"type\": \"number\"\n    }\n\nValue:\n\n    {\n        \"\\u00a8o\": null\n    }"
+        }
+      ],
+      "meta": {
+        "generation": {
+          "time": 0.008308874000022115,
+          "mode": "negative"
+        },
+        "components": {
+          "BODY": "negative"
+        },
+        "phase": {
+          "name": "stateful",
+          "data": {
+            "type": "StatefulPhaseData",
+            "description": "- violates `type` at /properties/preco (was number, became object)\n- violates `type` at /properties/nome (was string, became array)",
+            "location": null,
+            "parameter": null,
+            "parameter_location": "BODY",
+            "mutations": [
+              {
+                "path": [
+                  "preco"
+                ],
+                "parameter_location": "body",
+                "schema_pointer": "/properties/preco",
+                "channel": "schema",
+                "operator": "change_type",
+                "keywords": [
+                  "type"
+                ],
+                "parameter": "preco",
+                "original_value": "number",
+                "new_value": "object"
+              },
+              {
+                "path": [
+                  "nome"
+                ],
+                "parameter_location": "body",
+                "schema_pointer": "/properties/nome",
+                "channel": "schema",
+                "operator": "change_type",
+                "keywords": [
+                  "type"
+                ],
+                "parameter": "nome",
+                "original_value": "string",
+                "new_value": "array"
+              }
+            ]
+          }
+        },
+        "pool_draws": [],
+        "pool_misses": [],
+        "semantic_draws": [],
+        "dictionary_draws": [],
+        "constants_draws": [],
+        "raw_containers": {}
+      },
+      "path": "/itens/{id}",
+      "path_parameters": {
+        "id": 8
+      },
+      "query": {},
+      "case_headers": {
+        "Authorization": "[Filtered]"
+      },
+      "cookies": {},
+      "case_body": {
+        "encoding": "json",
+        "value": {
+          "": {},
+          "W\u00e3\u00b4\u193c\u00d5\ud855\uddc0\u001e1\u00e5\ud854\ude9d1\u0095\u0017\u0088\u00f2\u0017": [
+            [
+              1.2769813679071245e-196,
+              -1.9,
+              false
+            ],
+            true,
+            -136228
+          ],
+          ";": {},
+          "\u008c\u00b0\u00a6": [
+            {
+              "\n\u00d0\ud8f2\udfd8\ud8cf\udc47\u00daH\u0081\u000f\u00a4\u0093": -154793368
+            },
+            2.5537638406112824e+16,
+            [
+              -2.8343795558554833e-263
+            ]
+          ],
+          "\udbd1\udcf8\ud911\ude23": [],
+          "nome": [
+            [
+              false,
+              null,
+              "\u0084h\u00cd"
+            ]
+          ],
+          "preco": {
+            "\u00a8o": null
+          }
+        }
+      },
+      "media_type": "application/json",
+      "parent_index": 1,
+      "auth_identity": null,
+      "operation": "PUT /itens/{id}"
+    }
+  ],
+  "aliases": []
+}
