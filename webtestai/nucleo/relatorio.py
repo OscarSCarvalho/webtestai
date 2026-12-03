@@ -176,6 +176,9 @@ def build_report(run_dir: Path, framework: str) -> Path | None:
                  for n in plan.get("nao_cobertos", []))
     if nc:
         nc = "<h2>Fluxos não cobertos pelo plano</h2>" + nc
+    avisos = "".join(f'<div class="nc"><b>Aviso:</b> {html.escape(a)}</div>' for a in plan.get("avisos", []))
+    if avisos:
+        nc += "<h2>Avisos</h2>" + avisos
 
     doc = f"""<!DOCTYPE html>
 <html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">

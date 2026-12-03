@@ -130,7 +130,8 @@ def test_validador_aguenta_planos_estragados(tmp_path):
         except Exception as exc:                                     # regra 1
             pytest.fail(f"rodada {i}: validador quebrou com {type(exc).__name__}: {exc}\n"
                         f"plano: {json.dumps(estragado, ensure_ascii=False, default=str)[:1500]}")
-        assert set(out) == {"cenarios", "nao_cobertos"}
+        assert set(out) <= {"cenarios", "nao_cobertos", "avisos"} and {"cenarios", "nao_cobertos"} <= set(out)
+        assert all(isinstance(a, str) and a for a in out.get("avisos", []))
         for n in out["nao_cobertos"]:
             assert isinstance(n, dict) and str(n.get("motivo", "")).strip()
         for c in out["cenarios"]:                                    # regra 2

@@ -38,7 +38,7 @@ def requisicao(p: dict, ops: dict, escopo: dict) -> dict:
     url = op["caminho"]
     consulta, cabecalhos = {}, {}
     for x in p.get("parametros", []):
-        lugar = em.get(x["nome"])
+        lugar = em.get(x["nome"], "query")         # não declarado no OpenAPI (incompleto): vai na URL
         if lugar == "path":
             url = url.replace("{" + x["nome"] + "}", x["valor"])
         elif lugar == "query":

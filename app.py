@@ -769,6 +769,8 @@ if plan:
 
     for nc in plan.get("nao_cobertos", []):
         st.warning(f"**Não coberto:** {nc['fluxo']} — {nc['motivo']}")
+    for aviso in plan.get("avisos", []):
+        st.info(f"**Aviso:** {aviso}", icon=":material/info:")
     if tokens_txt(run_dir):
         st.caption(f":material/token: Este plano usou {tokens_txt(run_dir)}.")
 

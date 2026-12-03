@@ -13,7 +13,8 @@ import re
 
 from modalidades.api.catalogo import ACOES, VERIFICACOES
 
-PRONTAS = ("UNICO", "HOJE")                    # variáveis prontas (apoio_api.PRONTAS)
+PRONTAS = ("UNICO", "HOJE", "CPF_UNICO", "CNPJ_UNICO")    # variáveis prontas (apoio_api.PRONTAS)
+COM_CORPO = ("POST", "PUT", "PATCH")
 VAR_RE = re.compile(r"\$\{([A-Za-z_][A-Za-z0-9_]*)\}")
 NOME_VAR = re.compile(r"^[a-z_][a-z0-9_]*$")
 
@@ -153,7 +154,7 @@ def _tipo_no_schema(schema: dict, caminho: list):
 def _converter(valor: str, tipo):
     """'10.5' -> 10.5 se o schema diz number; variáveis ${x} ficam texto (o apoio troca mantendo o tipo)."""
     if VAR_RE.fullmatch(valor or ""):
-        return valor
+        return {"$numero": valor} if tipo in ("integer", "number") else valor
     try:
         if tipo == "integer":
             return int(valor)
@@ -197,6 +198,15 @@ def _corrigir_requisicoes(passos: list, ops: dict, massa: dict) -> list:
         p.pop("variavel", None)
         campos = p.pop("corpo_campos", None)
         op = ops.get(p.get("operacao", ""))
+        if op and not op["corpo"] and op["metodo"] in COM_CORPO and "corpo" not in p and p.get("parametros"):
+            # OpenAPI incompleto (não declara o corpo, como o /post do httpbin): o que não é parâmetro vira corpo
+            nomes = {x["nome"] for x in op["parametros"]}
+            extras = [x for x in p["parametros"] if x["nome"] not in nomes]
+            if extras:
+                p["parametros"] = [x for x in p["parametros"] if x["nome"] in nomes]
+                p["corpo"] = montar_corpo([{"campo": x["nome"], "valor": x["valor"]} for x in extras], {})
+                p["_aviso"] = (f"{op['metodo']} {op['caminho']} não declara corpo no OpenAPI; "
+                               f"{', '.join(x['nome'] for x in extras)} foi enviado no corpo")
         if op and op["corpo"] and "corpo" not in p:
             # A IA manda tudo em "parametros": o que não é parâmetro da operação vai para o corpo
             nomes = {x["nome"] for x in op["parametros"]}
@@ -227,7 +237,8 @@ def _corrigir_requisicoes(passos: list, ops: dict, massa: dict) -> list:
     return passos
 
 
-def _validar_cenario(c: dict, ops: dict, escopo: dict) -> dict:
+def _validar_cenario(c: dict, ops: dict, escopo: dict, avisos: list | None = None) -> dict:
+    avisos = [] if avisos is None else avisos
     massa = escopo.get("massa_de_dados") or {}
     negativo = any("negativ" in str(t).lower() for t in c.get("tags") or [])
     brutos = c.get("passos") if isinstance(c.get("passos"), list) else []
@@ -251,16 +262,21 @@ def _validar_cenario(c: dict, ops: dict, escopo: dict) -> dict:
             conhecidos = {x["nome"] for x in op["parametros"]}
             enviados = {x["nome"] for x in p.get("parametros", [])}
             for x in p.get("parametros", []):
-                if x["nome"] not in conhecidos:
-                    raise Descartar(f"o parâmetro '{x['nome']}' não existe em {op['metodo']} {op['caminho']} ({onde})")
+                if x["nome"] not in conhecidos:      # OpenAPI incompleto é comum: vai na URL, com aviso
+                    avisos.append(f"{op['metodo']} {op['caminho']} não declara o parâmetro '{x['nome']}' "
+                                  "no OpenAPI; ele foi enviado na URL (?nome=valor)")
                 _checar_variaveis(x["valor"], guardadas, massa, onde)
+            if p.get("_aviso"):
+                avisos.append(p["_aviso"])
             faltando = [x["nome"] for x in op["parametros"] if x["em"] == "path" and x["nome"] not in enviados]
             if faltando:
                 raise Descartar(f"falta o parâmetro de caminho {', '.join(faltando)} em {op['caminho']} ({onde})")
             if "corpo" in p:
-                if not op["corpo"]:
-                    p.pop("corpo")                     # a operação não recebe corpo: só ignora
+                if not op["corpo"] and op["metodo"] not in COM_CORPO:
+                    p.pop("corpo")                     # GET/DELETE não levam corpo: só ignora
                 else:
+                    if not op["corpo"] and not p.get("_aviso"):
+                        avisos.append(f"{op['metodo']} {op['caminho']} não declara corpo no OpenAPI; o corpo foi enviado mesmo assim")
                     _checar_variaveis(p["corpo"], guardadas, massa, onde)
                     try:
                         json.loads(VAR_RE.sub("0", p["corpo"]))
@@ -323,13 +339,14 @@ def validate_plan(plano: dict, api: dict, escopo: dict) -> dict:
     nao = [{"fluxo": _texto(n.get("fluxo")), "motivo": _texto(n.get("motivo")) or "sem motivo informado pela IA"}
            for n in (plano.get("nao_cobertos") if isinstance(plano.get("nao_cobertos"), list) else [])
            if isinstance(n, dict)]
-    cenarios, nomes = [], set()
+    cenarios, nomes, todos_avisos = [], set(), []
     for c in brutos:
         if not isinstance(c, dict):
             nao.append({"fluxo": "", "motivo": "A IA mandou um cenário em formato inválido (descartado)"})
             continue
+        avisos = []
         try:
-            ok = _validar_cenario(c, ops, escopo)
+            ok = _validar_cenario(c, ops, escopo, avisos)
         except Exception as e:
             if not isinstance(e, Descartar):          # formato que ninguém previu: descarta, não trava
                 e = Descartar(f"o plano veio num formato inesperado ({type(e).__name__}: {str(e)[:80]})")
@@ -342,10 +359,14 @@ def validate_plan(plano: dict, api: dict, escopo: dict) -> dict:
             n += 1
         nomes.add(ok["nome"].lower())
         cenarios.append(ok)
+        todos_avisos += [f"Cenário '{ok['nome']}': {a}" for a in dict.fromkeys(avisos)]
     maximo = int(escopo.get("max_cenarios") or 8)
     for c in cenarios[maximo:]:
         nao.append({"fluxo": c["fluxo"] or c["nome"], "motivo": f"Cenário '{c['nome']}' ficou de fora: limite de {maximo} cenários"})
-    return {"cenarios": cenarios[:maximo], "nao_cobertos": nao}
+    saida = {"cenarios": cenarios[:maximo], "nao_cobertos": nao}
+    if todos_avisos:
+        saida["avisos"] = todos_avisos               # o teste roda, mas vale conferir (ex: OpenAPI incompleto)
+    return saida
 
 
 def default_plan(api: dict) -> dict:

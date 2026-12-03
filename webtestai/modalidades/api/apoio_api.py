@@ -17,8 +17,26 @@ __all__ = ["preencher", "caminho", "json_preenchido", "campo", "verificar_status
 
 VAR = re.compile(r"\$\{([A-Za-z_][A-Za-z0-9_]*)\}")
 _CONTRATOS = None
-# Variáveis prontas: ${UNICO} muda a cada execução (para e-mail, CPF, login que não podem repetir)
-PRONTAS = {"UNICO": f"{random.randint(0, 99999999):08d}", "HOJE": date.today().isoformat()}
+def _digito(numeros, pesos):
+    r = sum(int(n) * p for n, p in zip(numeros, pesos)) % 11
+    return "0" if r < 2 else str(11 - r)
+
+
+def cpf_valido():
+    base = f"{random.randint(100000000, 999999999)}"
+    d1 = _digito(base, range(10, 1, -1))
+    return base + d1 + _digito(base + d1, range(11, 1, -1))
+
+
+def cnpj_valido():
+    base = f"{random.randint(10000000, 99999999)}0001"
+    d1 = _digito(base, [5, 4, 3, 2, 9, 8, 7, 6, 5, 4, 3, 2])
+    return base + d1 + _digito(base + d1, [6, 5, 4, 3, 2, 9, 8, 7, 6, 5, 4, 3, 2])
+
+
+# Variáveis prontas, novas a cada execução (para o que a API não deixa repetir)
+PRONTAS = {"UNICO": f"{random.randint(10000000, 99999999)}", "HOJE": date.today().isoformat(),
+           "CPF_UNICO": cpf_valido(), "CNPJ_UNICO": cnpj_valido()}
 
 
 def _valor(nome, fontes):
@@ -41,6 +59,12 @@ def caminho(texto, *fontes):
 
 
 def _trocar(no, fontes):
+    if isinstance(no, dict) and set(no) == {"$numero"}:   # campo numérico no OpenAPI: "${UNICO}" vai como número
+        v = _trocar(no["$numero"], fontes)
+        try:
+            return int(v) if str(v).lstrip("-").isdigit() else float(v)
+        except (TypeError, ValueError):
+            return v
     if isinstance(no, dict):
         return {k: _trocar(v, fontes) for k, v in no.items()}
     if isinstance(no, list):

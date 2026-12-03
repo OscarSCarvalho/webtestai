@@ -76,8 +76,6 @@ def test_sem_ambiente_de_teste_bloqueia_post(swagger):
 @pytest.mark.parametrize("passos, motivo", [
     ([{"acao": "requisitar", "operacao": "OP2"}, {"acao": "verificar_status", "valor": "200"}],
      "falta o parâmetro de caminho petId"),
-    ([{"acao": "requisitar", "operacao": "OP2", "parametros": [{"nome": "petId", "valor": "1"}, {"nome": "x", "valor": "2"}]},
-      {"acao": "verificar_status", "valor": "200"}], "o parâmetro 'x' não existe"),
     ([{"acao": "verificar_status", "valor": "200"}], "antes de qualquer requisição"),
     ([{"acao": "requisitar", "operacao": "OP2", "parametros": [{"nome": "petId", "valor": "${CPF}"}]},
       {"acao": "verificar_status", "valor": "200"}], "não existe na massa"),
@@ -247,6 +245,50 @@ def test_corpo_dentro_de_parametros():
     assert json.loads(passos[4]["corpo"]) == {"nome": "${NOME}", "preco": 10.5}
     assert passos[7]["parametros"] == [{"nome": "id", "valor": "${id_item}"}]
     assert json.loads(passos[7]["corpo"]) == {"nome": "Novo", "preco": 2}
-    # Operação sem corpo continua barrando parâmetro inventado
-    errado = _plano({"acao": "requisitar", "operacao": "OP1", "parametros": "x=1"}, {"acao": "verificar_status", "valor": "200"})
-    assert "não existe" in validador.validate_plan(errado, api, ESCOPO)["nao_cobertos"][0]["motivo"]
+    # Parâmetro que o OpenAPI não declara: vai na URL, com aviso (OpenAPI incompleto é comum)
+    fora = _plano({"acao": "requisitar", "operacao": "OP1", "parametros": "x=1"}, {"acao": "verificar_status", "valor": "200"})
+    out = validador.validate_plan(fora, api, ESCOPO)
+    assert out["cenarios"] and "não declara o parâmetro 'x'" in out["avisos"][0]
+
+
+
+def test_openapi_incompleto_como_o_do_httpbin():
+    """Visto na bateria: o /get do httpbin não declara ?nome= e o /post não declara corpo."""
+    spec = {"swagger": "2.0", "info": {"title": "eco", "version": "1"}, "host": "x", "paths": {
+        "/get": {"get": {"responses": {"200": {"description": "ok"}}}},
+        "/post": {"post": {"responses": {"200": {"description": "ok"}}}}}}
+    import tempfile, pathlib
+    arq = pathlib.Path(tempfile.mkdtemp()) / "s.json"
+    arq.write_text(json.dumps(spec), encoding="utf-8")
+    api = mapeador.mapear(str(arq))
+    p = {"cenarios": [
+        {"nome": "Eco GET", "passos": [{"acao": "requisitar", "operacao": "OP1", "parametros": "nome=Oscar"},
+                                       {"acao": "verificar_status", "valor": "200"}, {"acao": "verificar_campo", "campo": "args.nome", "valor": "Oscar"}]},
+        {"nome": "Eco POST", "passos": [{"acao": "requisitar", "operacao": "OP2", "parametros": "cidade=Cotia; qtd=2"},
+                                        {"acao": "verificar_status", "valor": "200"}]}], "nao_cobertos": []}
+    out = validador.validate_plan(p, api, {**ESCOPO, "ambiente_de_teste": True})
+    assert len(out["cenarios"]) == 2 and len(out["avisos"]) == 2
+    assert out["cenarios"][0]["passos"][0]["parametros"] == [{"nome": "nome", "valor": "Oscar"}]
+    assert json.loads(out["cenarios"][1]["passos"][0]["corpo"]) == {"cidade": "Cotia", "qtd": "2"}
+    from modalidades.api.geradores.comum import requisicao
+    r = requisicao(out["cenarios"][0]["passos"][0], {o["uid"]: o for o in api["operacoes"]}, {})
+    assert json.loads(r["consulta"]) == {"nome": "Oscar"}
+
+
+def test_variaveis_prontas_cpf_cnpj_e_numero():
+    """Visto na bateria: cpf=${UNICO} (8 dígitos) virou 400; id inteiro com ${UNICO} ia como texto."""
+    from modalidades.api import apoio_api as a
+    for _ in range(50):
+        cpf, cnpj = a.cpf_valido(), a.cnpj_valido()
+        assert len(cpf) == 11 and len(cnpj) == 14
+        assert cpf[9:] == a._digito(cpf[:9], range(10, 1, -1)) + a._digito(cpf[:10], range(11, 1, -1))
+    assert a.cpf_valido.__module__ and len(a.PRONTAS["UNICO"]) == 8
+    from regressao_api.cenarios import OPENAPI
+    api = mapeador.mapear(OPENAPI)
+    p = _plano({"acao": "requisitar", "operacao": "OP4", "parametros": "nome=x; preco=${UNICO}"},
+               {"acao": "verificar_status", "valor": "201"})
+    corpo = validador.validate_plan(p, api, {**ESCOPO, "ambiente_de_teste": True})["cenarios"][0]["passos"][0]["corpo"]
+    assert json.loads(corpo) == {"nome": "x", "preco": {"$numero": "${UNICO}"}}
+    final = a.json_preenchido(corpo, {}, {})
+    assert isinstance(final["preco"], int) and final["preco"] == int(a.PRONTAS["UNICO"])
+    assert a.preencher("${CPF_UNICO}") == a.PRONTAS["CPF_UNICO"]

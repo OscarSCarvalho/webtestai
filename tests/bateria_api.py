@@ -178,6 +178,7 @@ def rodada(nome: str, escopo: dict, pasta: Path, subir=None, sufixo="", plano_si
     plano = json.loads((d / "plano.json").read_text(encoding="utf-8"))
     medida["pedidos"] = len(bruto.get("cenarios") or []) if isinstance(bruto, dict) else 0
     medida["validos"] = len(plano["cenarios"])
+    medida["avisos"] = plano.get("avisos", [])
     for n in plano["nao_cobertos"]:
         (medida["descartados"] if " descartado: " in n["motivo"] else medida["ia_nao_cobriu"]).append(n)
     cobertos = [c.get("fluxo", "") for c in plano["cenarios"]]
@@ -261,7 +262,7 @@ def relatorio(medidas: list, saida: Path, inicio: datetime, simulado: bool):
          f"<div><b>{sum(classes.values())}</b>falhas na execução</div>",
          f"<div><b>{tot['tokens']:,}</b>tokens da IA</div></div>".replace(",", "."),
          "<h2>Por API e rodada</h2><table><tr><th>API</th><th>Rodada</th><th>IA mandou</th><th>Válidos</th>"
-         "<th>Descartados</th><th>IA não cobriu</th><th>Fluxos sem cenário</th><th>Robot</th><th>pytest</th>"
+         "<th>Descartados</th><th>Avisos</th><th>IA não cobriu</th><th>Fluxos sem cenário</th><th>Robot</th><th>pytest</th>"
          "<th>Tokens</th><th>Erro</th></tr>"]
     for a in alvos:
         ms = [m for m in medidas if m["alvo"] == a]
@@ -269,17 +270,20 @@ def relatorio(medidas: list, saida: Path, inicio: datetime, simulado: bool):
             r, p = m["frameworks"].get("robot"), m["frameworks"].get("pytest")
             ok = lambda fw: "ok" if fw and fw["total"] and fw["passou"] == fw["total"] else "ko"
             h.append(f"<tr><td>{a}</td><td>{i}</td><td>{m['pedidos']}</td><td>{m['validos']}</td>"
-                     f"<td>{len(m['descartados'])}</td><td>{len(m['ia_nao_cobriu'])}</td><td>{len(m['fluxos_sem_cenario'])}</td>"
+                     f"<td>{len(m['descartados'])}</td><td>{len(m.get('avisos', []))}</td><td>{len(m['ia_nao_cobriu'])}</td><td>{len(m['fluxos_sem_cenario'])}</td>"
                      f"<td class='{ok(r)}'>{_pct(r)}</td><td class='{ok(p)}'>{_pct(p)}</td><td>{m['tokens']}</td>"
                      f"<td>{html.escape(m['erro'])}</td></tr>")
         if len(ms) > 1:
             vals = [m["validos"] for m in ms]
-            h.append(f"<tr><td colspan='11' class='sub'>Variação entre rodadas em {a}: válidos de {min(vals)} a {max(vals)}</td></tr>")
+            h.append(f"<tr><td colspan='12' class='sub'>Variação entre rodadas em {a}: válidos de {min(vals)} a {max(vals)}</td></tr>")
     h.append("</table>")
     h.append("<h2>Falhas na execução, por tipo</h2><table><tr><th>Tipo (estimado)</th><th>Quantas</th></tr>")
     h += [f"<tr><td>{html.escape(c)}</td><td>{n}</td></tr>" for c, n in classes.most_common()] or ["<tr><td colspan=2>Nenhuma</td></tr>"]
     h.append("</table><h2>Motivos de descarte do validador</h2><table><tr><th>Motivo</th><th>Quantas</th></tr>")
     h += [f"<tr><td>{html.escape(c)}</td><td>{n}</td></tr>" for c, n in motivos.most_common()] or ["<tr><td colspan=2>Nenhum</td></tr>"]
+    h.append("</table><h2>Avisos (o teste rodou, mas vale conferir)</h2><table><tr><th>API</th><th>Aviso</th></tr>")
+    h += [f"<tr><td>{m['alvo']}</td><td>{html.escape(a)}</td></tr>" for m in medidas for a in m.get("avisos", [])] \
+        or ["<tr><td colspan=2>Nenhum</td></tr>"]
     h.append("</table><h2>Detalhe das falhas</h2><table><tr><th>API</th><th>Framework</th><th>Cenário</th><th>Tipo</th><th>Mensagem</th><th>Pasta</th></tr>")
     for m in medidas:
         for f in m["falhas"]:
