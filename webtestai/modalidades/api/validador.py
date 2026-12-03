@@ -65,9 +65,40 @@ def _checar_variaveis(texto: str, guardadas: set, massa: dict, onde: str):
             raise Descartar(f"a variável ${{{v}}} é usada antes de ser guardada com guardar_como ({onde})")
 
 
+def campo_de_token(op: dict):
+    """Campo da resposta de sucesso que parece um token (token, access_token, jwt...), ou None."""
+    for st, r in sorted((op or {}).get("respostas", {}).items()):
+        props = ((r or {}).get("schema") or {}).get("properties") or {}
+        if st.startswith("2"):
+            achados = [k for k in props if "token" in k.lower() or k.lower() == "jwt"]
+            if achados:
+                return sorted(achados, key=lambda k: (k.lower() not in ("token", "access_token"), k))[0]
+    return None
+
+
+def _completar_login(passos: list, ops: dict) -> list:
+    """Ajuste automático: 'autenticar' com uma variável que não foi guardada, logo depois de requisitar
+    uma operação que devolve token (o login), ganha o 'guardar_como' que faltou."""
+    saida, guardadas, ultima = [], set(), None
+    for p in passos:
+        if p["acao"] == "requisitar":
+            ultima = ops.get(p.get("operacao", ""))
+        elif p["acao"] == "guardar_como":
+            guardadas.add(p.get("variavel", "").lstrip("${").rstrip("}"))
+        elif p["acao"] == "autenticar":
+            v = p.get("variavel", "").lstrip("${").rstrip("}") or "token"
+            campo = campo_de_token(ultima)
+            if v not in guardadas and campo:
+                saida.append({"acao": "guardar_como", "campo": campo, "variavel": v})
+                guardadas.add(v)
+                p = {**p, "variavel": v}
+        saida.append(p)
+    return saida
+
+
 def _validar_cenario(c: dict, ops: dict, escopo: dict) -> dict:
     massa = escopo.get("massa_de_dados") or {}
-    passos = [_norm_passo(p) for p in c.get("passos") or [] if isinstance(p, dict)]
+    passos = _completar_login([_norm_passo(p) for p in c.get("passos") or [] if isinstance(p, dict)], ops)
     guardadas, houve_requisicao, verificacoes, ultima = set(), False, 0, None
     for i, p in enumerate(passos, start=1):
         acao = p["acao"]
@@ -107,7 +138,8 @@ def _validar_cenario(c: dict, ops: dict, escopo: dict) -> dict:
         if acao == "autenticar":
             v = p.get("variavel", "").lstrip("${").rstrip("}")
             if v not in guardadas:
-                raise Descartar(f"autenticar usa '{v or '(vazia)'}', que não foi guardada antes ({onde})")
+                raise Descartar(f"autenticar usa '{v or '(vazia)'}', que não foi guardada antes ({onde}). "
+                                "Cada cenário precisa fazer o próprio login antes de autenticar")
             p["variavel"] = v
             continue
 

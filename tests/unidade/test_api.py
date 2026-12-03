@@ -153,3 +153,21 @@ def test_segredo_sai_das_saidas_do_teste(tmp_path):
     assert valores == ["abc123xyz"]
     assert limpar_saidas(tmp_path, valores)
     assert "abc123xyz" not in (tmp_path / "execucao.log").read_text() + (tmp_path / "junit.xml").read_text()
+
+
+def test_login_sem_guardar_o_token_ganha_o_guardar_como():
+    """A IA às vezes pula o guardar_como entre o login e o autenticar: o validador completa."""
+    from regressao_api.cenarios import OPENAPI
+    api = mapeador.mapear(OPENAPI)
+    escopo = {**ESCOPO, "ambiente_de_teste": True}
+    p = _plano({"acao": "requisitar", "operacao": "OP2", "corpo": '{"usuario": "oscar", "senha": "secret"}'},
+               {"acao": "autenticar", "variavel": "meu_token"},
+               {"acao": "requisitar", "operacao": "OP4", "corpo": '{"nome": "x", "preco": 1}'},
+               {"acao": "verificar_status", "valor": "201"})
+    passos = validador.validate_plan(p, api, escopo)["cenarios"][0]["passos"]
+    assert passos[1] == {"acao": "guardar_como", "campo": "token", "variavel": "meu_token"}
+    # Sem login antes, não há o que completar: continua descartado, com a explicação
+    sem_login = validador.validate_plan(_plano(*_plano()["cenarios"][0]["passos"][1:] or [
+        {"acao": "autenticar", "variavel": "meu_token"}, {"acao": "requisitar", "operacao": "OP1"},
+        {"acao": "verificar_status", "valor": "200"}]), api, escopo)
+    assert "próprio login" in sem_login["nao_cobertos"][0]["motivo"]

@@ -53,9 +53,14 @@ REGRAS:
    invente valores parecidos.
    Variáveis em MAIÚSCULAS são da massa; em minúsculas são as criadas por "guardar_como".
    Uma variável só pode ser usada DEPOIS do "guardar_como" que a cria, no mesmo cenário.
-10. Se a API exigir login por operação (ex: POST /login devolve um token): requisitar o login,
-   "guardar_como" o campo do token e depois "autenticar" com essa variável. Se o escopo já tiver
-   "autenticacao" configurada, NÃO faça login: ela é enviada sozinha em toda requisição.
+10. Se a API exigir login por operação (ex: POST /login devolve um token), TODO cenário que precisa
+   de autenticação começa com o próprio login, nesta ordem exata (cenários não compartilham token):
+     {"acao": "requisitar", "operacao": "<uid do login>", "corpo": "{...credenciais...}"}
+     {"acao": "verificar_status", "valor": "200"}
+     {"acao": "guardar_como", "campo": "<campo do token na resposta>", "variavel": "token"}
+     {"acao": "autenticar", "variavel": "token"}
+   Nunca use "autenticar" com uma variável que não foi guardada antes no MESMO cenário.
+   Se o escopo já tiver "autenticacao" configurada, NÃO faça login: ela é enviada sozinha em toda requisição.
 11. Todo cenário tem pelo menos 1 verificação. Depois de cada requisitar importante use
    verificar_status com o código documentado. Use verificar_schema quando a resposta tiver schema.
    Em verificar_campo use valores que você controla (os que você enviou ou guardou), não invente.
