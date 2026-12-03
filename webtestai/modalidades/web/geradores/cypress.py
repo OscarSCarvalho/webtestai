@@ -22,6 +22,7 @@ _XPATH_TEXT = re.compile(r'^xpath=\(?//([a-zA-Z0-9*]+)\[normalize-space\(\)="(.*
 _ROLE = re.compile(r'^role=(link|button)\[name="(.*)"\](?: >> visible=true)?(?: >> nth=0)?$')
 _TEXT = re.compile(r'^text="(.*)"(?: >> visible=true)?(?: >> nth=0)?$')
 _TEXT_IS = re.compile(r'^css=([a-zA-Z0-9*]+):text-is\("(.*)"\)(?: >> visible=true)?(?: >> nth=0)?$')
+_HAS_TEXT = re.compile(r'^css=([a-zA-Z0-9*]+):has\(> \*:text-is\("(.*)"\)\)(?: >> visible=true)?(?: >> nth=0)?$')
 
 
 def _js(s) -> str:
@@ -34,6 +35,9 @@ def _cy_target(sel: str, inside: bool) -> str:
     con = ".contains" if inside else "cy.contains"
     if sel.startswith("id="):
         return f'{get}({_js("[id=" + json.dumps(sel[3:]) + "]")})'
+    m = _HAS_TEXT.match(sel)
+    if m:   # elemento com texto escondido dentro: no Cypress, o texto visível dele mesmo resolve
+        sel = f'css={m.group(1)}:text-is("{m.group(2)}") >> visible=true >> nth=0'
     m = _TEXT_IS.match(sel)
     if m:   # texto visível exato (sem o texto escondido por CSS, como fazem Playwright e Robot)
         tag = m.group(1) + ":visible"

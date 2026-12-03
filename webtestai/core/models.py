@@ -69,6 +69,7 @@ class WebElement:
     frame:         Optional[str] = None    # seletor do iframe onde o elemento está (ex: css=#singleframe)
     abre_com_frame: Optional[str] = None   # iframe onde fica o gatilho (None = página principal)
     css_kind:      str = "attr"            # "attr" = seletor único por atributo | "path" = caminho na árvore
+    texto_oculto:  bool = False            # há texto escondido por CSS dentro (o :text-is não acharia)
 
     def to_dict(self) -> dict:
         return asdict(self)
@@ -97,6 +98,10 @@ class WebElement:
             # no OrangeHRM o "Add" tinha nome de acessibilidade diferente/oculto e não era achado.
             # ">> visible=true" pula cópias escondidas do mesmo texto.
             tag = self.tag if self.tag and self.tag != "input" else "*"
+            if self.texto_oculto:
+                # Texto escondido dentro (ex: ui-grid: "Email" + contador oculto): procura o elemento
+                # cujo FILHO tem exatamente o texto visível
+                return f'css={tag}:has(> *:text-is("{q(name)}")) >> visible=true >> nth=0'
             return f'css={tag}:text-is("{q(name)}") >> visible=true >> nth=0'
         if self.css_selector:
             return f"css={self.css_selector}"
