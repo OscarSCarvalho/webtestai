@@ -136,7 +136,7 @@ Depois da suíte, confirme nos sites reais (OrangeHRM, saucedemo, demo.automatio
 
 ## Saídas (`reports/dominio_AAAAMMDD_HHMMSS/`)
 
-API: `escopo.yaml`, `operacoes.json`, `openapi.json`, `plano.json`, `uso_ia.json`, `api.robot` ou `test_api.py`, `apoio_api.py`, `contratos.json`, `relatorio.html`, `execucao.log`, `schemathesis.log` (opcional) e os nativos do Robot.
+API: `escopo.yaml`, `operacoes.json`, `openapi.json`, `plano.json`, `plano_ia.json` (resposta original da IA, antes do validador), `uso_ia.json`, `api.robot` ou `test_api.py`, `apoio_api.py`, `contratos.json`, `relatorio.html`, `execucao.log`, `schemathesis.log` (opcional) e os nativos do Robot.
 
 Web:
 

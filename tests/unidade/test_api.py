@@ -189,3 +189,21 @@ def test_erros_comuns_da_ia_no_requisitar():
                      {"acao": "verificar_status", "valor": "200"})
     passo = validador.validate_plan(formato, api, escopo)["cenarios"][0]["passos"][0]
     assert passo["parametros"] == [{"nome": "nome", "valor": "${NOME}"}]
+
+
+def test_corpo_por_campos_vira_json_com_os_tipos_do_schema():
+    """O Gemini erra o JSON em texto; em campo + valor ele acerta. Os tipos vêm do schema."""
+    from regressao_api.cenarios import OPENAPI
+    api = mapeador.mapear(OPENAPI)
+    p = _plano({"acao": "requisitar", "operacao": "OP4", "corpo_campos": [
+                    {"campo": "nome", "valor": "${NOME}"}, {"campo": "preco", "valor": "10.5"}]},
+               {"acao": "verificar_status", "valor": "201"})
+    passo = validador.validate_plan(p, api, {**ESCOPO, "ambiente_de_teste": True})["cenarios"][0]["passos"][0]
+    assert json.loads(passo["corpo"]) == {"nome": "${NOME}", "preco": 10.5}
+    assert "corpo_campos" not in passo
+    schema = {"type": "object", "properties": {"qtd": {"type": "integer"}, "ativo": {"type": "boolean"},
+                                               "end": {"type": "object", "properties": {"cep": {"type": "string"}}}}}
+    assert json.loads(validador.montar_corpo(
+        [{"campo": "qtd", "valor": "3"}, {"campo": "ativo", "valor": "true"}, {"campo": "end.cep", "valor": "01001"},
+         {"campo": "qtd_texto", "valor": "abc"}], schema)) == \
+        {"qtd": 3, "ativo": True, "end": {"cep": "01001"}, "qtd_texto": "abc"}

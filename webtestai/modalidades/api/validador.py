@@ -46,6 +46,13 @@ def _norm_passo(p: dict) -> dict:
     corpo = p.get("corpo")
     if corpo not in (None, "", {}, []):
         out["corpo"] = corpo if isinstance(corpo, str) else json.dumps(corpo, ensure_ascii=False)
+    campos = p.get("corpo_campos") or []
+    if isinstance(campos, dict):
+        campos = [{"campo": k, "valor": v} for k, v in campos.items()]
+    campos = [{"campo": str(x.get("campo", "")).strip(), "valor": _texto(x.get("valor"))}
+              for x in campos if isinstance(x, dict) and str(x.get("campo", "")).strip()]
+    if campos and "corpo" not in out:
+        out["corpo_campos"] = campos
     for k in ("campo", "valor", "variavel"):
         if p.get(k) not in (None, ""):
             out[k] = _texto(p[k]).strip()
@@ -110,6 +117,50 @@ def _formato_para_variavel(massa: dict):
     return trocar
 
 
+def _tipo_no_schema(schema: dict, caminho: list):
+    no = schema or {}
+    for parte in caminho:
+        no = ((no.get("properties") or {}).get(parte)) or {}
+    t = no.get("type")
+    return t[0] if isinstance(t, list) else t
+
+
+def _converter(valor: str, tipo):
+    """'10.5' -> 10.5 se o schema diz number; variáveis ${x} ficam texto (o apoio troca mantendo o tipo)."""
+    if VAR_RE.fullmatch(valor or ""):
+        return valor
+    try:
+        if tipo == "integer":
+            return int(valor)
+        if tipo == "number":
+            return float(valor) if any(c in valor for c in ".eE") else int(valor)
+        if tipo == "boolean" and valor.lower() in ("true", "false"):
+            return valor.lower() == "true"
+        if tipo in ("array", "object") or (tipo is None and valor[:1] in "[{"):
+            return json.loads(valor)
+        if valor == "null":
+            return None
+    except (ValueError, TypeError):
+        pass
+    return valor
+
+
+def montar_corpo(campos: list, schema: dict) -> str:
+    """[{campo: "endereco.cep", valor: "0100"}] -> '{"endereco": {"cep": "0100"}}', tipos pelo schema."""
+    corpo = {}
+    for x in campos:
+        partes = [p for p in x["campo"].split(".") if p]
+        if not partes:
+            continue
+        no = corpo
+        for parte in partes[:-1]:
+            if not isinstance(no.get(parte), dict):
+                no[parte] = {}
+            no = no[parte]
+        no[partes[-1]] = _converter(x["valor"], _tipo_no_schema(schema, partes))
+    return json.dumps(corpo, ensure_ascii=False)
+
+
 def _corrigir_requisicoes(passos: list, ops: dict, massa: dict) -> list:
     """Ajustes automáticos nos passos 'requisitar':
       - "variavel" no requisitar não existe (é de guardar_como/autenticar): é descartada;
@@ -119,6 +170,10 @@ def _corrigir_requisicoes(passos: list, ops: dict, massa: dict) -> list:
         if p["acao"] != "requisitar":
             continue
         p.pop("variavel", None)
+        campos = p.pop("corpo_campos", None)
+        op = ops.get(p.get("operacao", ""))
+        if campos and "corpo" not in p:                      # formato novo: campo + valor
+            p["corpo"] = montar_corpo(campos, ((op or {}).get("corpo") or {}).get("schema") or {})
         for x in p.get("parametros", []):
             x["valor"] = trocar(x["valor"])
         if p.get("corpo"):

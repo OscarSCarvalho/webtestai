@@ -62,6 +62,9 @@ def planejar(modalidade, inventario: Inventario, escopo: dict, plano_path: Path,
         logger.info(adaptador.descricao())
         resposta = adaptador.planejar(planejador.montar_pedido(modalidade, inventario, escopo))
         plan = resposta.plano
+        # resposta original da IA, antes do validador (para entender um cenário descartado)
+        (plano_path.parent / "plano_ia.json").write_text(json.dumps(plan, ensure_ascii=False, indent=2),
+                                                         encoding="utf-8")
         if resposta.tokens_entrada or resposta.tokens_saida:
             adaptador.registrar_uso(resposta, plano_path.parent)
             logger.info(f"Tokens: {resposta.tokens_entrada} de entrada, {resposta.tokens_saida} de saída")
