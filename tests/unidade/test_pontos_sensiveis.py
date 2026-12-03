@@ -107,7 +107,7 @@ def test_credenciais_do_login_vencem_a_massa_da_interface(tmp_path):
 @pytest.mark.parametrize("seletor, esperado", [
     ("id=user", 'cy.get("[id=\\"user\\"]")'),
     ("css=#login >> nth=0", 'cy.get("#login").first()'),
-    ('css=button:text-is("Save") >> visible=true >> nth=0', "cy.contains(\"button:visible\", new RegExp("),
+    ('css=button:text-is("Save") >> visible=true >> nth=0', 'cy.get("button:visible").filter((i, el) => new RegExp('),
     ('role=link[name="PIM"]', 'cy.contains("a:visible", "PIM")'),
 ])
 def test_conversao_de_seletor_cypress(seletor, esperado):

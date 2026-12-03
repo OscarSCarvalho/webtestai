@@ -35,11 +35,11 @@ def _cy_target(sel: str, inside: bool) -> str:
     if sel.startswith("id="):
         return f'{get}({_js("[id=" + json.dumps(sel[3:]) + "]")})'
     m = _TEXT_IS.match(sel)
-    if m:   # texto visível exato
+    if m:   # texto visível exato (sem o texto escondido por CSS, como fazem Playwright e Robot)
         tag = m.group(1) + ":visible"
         txt = m.group(2).replace('\\"', '"')
         padrao = _js("^\\s*" + re.escape(txt) + "\\s*$")
-        return f"{con}({_js(tag)}, new RegExp({padrao}))"
+        return f"{get}({_js(tag)}).filter((i, el) => new RegExp({padrao}).test(textoVisivel(el))).first()"
     m = _ROLE.match(sel)
     if m:
         tags = "a:visible" if m.group(1) == "link" else \
@@ -51,7 +51,7 @@ def _cy_target(sel: str, inside: bool) -> str:
         tag = ("*" if m.group(1) == "*" else m.group(1)) + ":visible"
         txt = m.group(2).replace('\\"', '"')
         padrao = _js("^\\s*" + re.escape(txt) + "\\s*$")
-        return f"{con}({_js(tag)}, new RegExp({padrao}))"
+        return f"{get}({_js(tag)}).filter((i, el) => new RegExp({padrao}).test(textoVisivel(el))).first()"
     m = _TEXT.match(sel)
     if m:
         return f"{con}({_js(m.group(1))})"
@@ -127,7 +127,7 @@ def _cy_step(p: dict, result: PageScrapeResult, massa: dict) -> list:
         if not p.get("valor"):
             return [f"{loc}.clear()"]
         return [f"{loc}.clear().type({v}, {{ parseSpecialCharSequences: false }})"]
-    if a == "selecionar":           return [f"{loc}.select({v})"]
+    if a == "selecionar":           return [f"{loc}.select({v}, {{ force: true }})"]   # select2 esconde o <select>
     if a == "marcar":               return [f"{loc}.check({force})"]
     if a == "desmarcar":            return [f"{loc}.uncheck({force})"]
     if a == "pressionar":
@@ -140,10 +140,17 @@ def _cy_step(p: dict, result: PageScrapeResult, massa: dict) -> list:
         return out
     if a == "cancelar_alerta":
         return ["cy.on('window:confirm', () => false)", "cy.window().then((w) => cy.stub(w, 'prompt').returns(null))"]
-    if a == "abrir_nova_aba":       # Cypress não controla abas: abre o link na mesma aba e volta
-        return [f"{loc}.invoke('removeAttr', 'target').click()",
-                "cy.url().should('not.eq', 'about:blank')",
-                "cy.go('back')"]
+    if a == "abrir_nova_aba":       # Cypress não controla abas: confere o link (ou o window.open) sem sair da página
+        return ["cy.window().then((w) => { cy.stub(w, 'open').as('novaAba') })",
+                f"{loc}.then(($el) => {{",
+                "  const link = $el.closest('a')",
+                "  if (link.length && link.attr('href')) {",
+                "    expect(link.attr('href'), 'endereço da nova aba').to.not.match(/^\\s*(#|javascript:.*)?\\s*$/)",
+                "  } else {",
+                "    cy.wrap($el).click({ force: true })",
+                "    cy.get('@novaAba').should('have.been.called')",
+                "  }",
+                "})"]
     if a == "verificar_visivel":    return [f"{loc}.should('be.visible')"]
     if a == "verificar_texto":      return [f"cy.get('body').should('contain.text', {v})"]
     if a == "verificar_valor":
@@ -206,6 +213,14 @@ def build_cypress(plan: dict, result: PageScrapeResult, scope: dict, output_path
           "",
           "// Erros de JavaScript do próprio site não devem derrubar o teste",
           "Cypress.on('uncaught:exception', () => false)",
+          "",
+          "// Texto que a pessoa vê: ignora partes escondidas por CSS (ex: contador oculto ao lado do nome)",
+          "const textoVisivel = (el) => Array.from(el.childNodes).map((n) => {",
+          "  if (n.nodeType === 3) return n.textContent",
+          "  if (n.nodeType !== 1) return ''",
+          "  const st = n.ownerDocument.defaultView.getComputedStyle(n)",
+          "  return st.display === 'none' || st.visibility === 'hidden' ? '' : textoVisivel(n)",
+          "}).join('')",
           "",
           f"describe({_js('WebTestAI — ' + (scope['objetivo'][:60] or 'cenários'))}, () => {{",
           "  beforeEach(() => {"]

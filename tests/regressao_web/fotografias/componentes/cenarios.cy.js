@@ -36,6 +36,14 @@ if (SLOWMO) {
 // Erros de JavaScript do próprio site não devem derrubar o teste
 Cypress.on('uncaught:exception', () => false)
 
+// Texto que a pessoa vê: ignora partes escondidas por CSS (ex: contador oculto ao lado do nome)
+const textoVisivel = (el) => Array.from(el.childNodes).map((n) => {
+  if (n.nodeType === 3) return n.textContent
+  if (n.nodeType !== 1) return ''
+  const st = n.ownerDocument.defaultView.getComputedStyle(n)
+  return st.display === 'none' || st.visibility === 'hidden' ? '' : textoVisivel(n)
+}).join('')
+
 describe("WebTestAI — componentes dificeis", () => {
   beforeEach(() => {
     cy.intercept({ hostname: /(^|\.)(googlesyndication\.com|doubleclick\.net|googleadservices\.com|adservice\.google\.com|googletagservices\.com|fundingchoicesmessages\.google\.com|google\-analytics\.com|amazon\-adsystem\.com|adnxs\.com|taboola\.com|outbrain\.com|criteo\.com|criteo\.net|pubmatic\.com|rubiconproject\.com|media\.net|moatads\.com)$/ }, { statusCode: 204, body: '' })  // bloqueia anúncios
@@ -45,21 +53,21 @@ describe("WebTestAI — componentes dificeis", () => {
 
   it("Selecionar Skill Java", () => {
     // skills
-    cy.get("[id=\"Skills\"]").select("Java")
+    cy.get("[id=\"Skills\"]").select("Java", { force: true })
     cy.get("[id=\"Skills\"]").find('option:selected').invoke('text').invoke('trim').should('eq', "Java")
   })
 
   it("Escolher Pais India", () => {
     // pais
     cy.get("span.select2-selection.select2-selection--single").click()
-    cy.contains("li:visible", new RegExp("^\\s*India\\s*$")).click()
+    cy.get("li:visible").filter((i, el) => new RegExp("^\\s*India\\s*$").test(textoVisivel(el))).first().click()
     cy.get('body').should('contain.text', "India")
   })
 
   it("Escolher Idioma English", () => {
     // idioma
     cy.get("[id=\"msdd\"]").click()
-    cy.contains("a:visible", new RegExp("^\\s*English\\s*$")).click()
+    cy.get("a:visible").filter((i, el) => new RegExp("^\\s*English\\s*$").test(textoVisivel(el))).first().click()
     cy.get('body').should('contain.text', "English")
   })
 
