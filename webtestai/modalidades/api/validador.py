@@ -22,6 +22,14 @@ class Descartar(Exception):
     pass
 
 
+# Campos que cada ação usa: o resto que a IA mandar no passo é jogado fora (não confunde o gerador)
+CAMPOS_DA_ACAO = {
+    "requisitar": ("operacao", "parametros", "corpo"), "autenticar": ("variavel",),
+    "guardar_como": ("campo", "variavel"), "verificar_status": ("valor",), "verificar_tempo": ("valor",),
+    "verificar_campo": ("campo", "valor"), "verificar_header": ("campo", "valor"), "verificar_schema": ("operacao",),
+}
+
+
 def _texto(v) -> str:
     if v is None:
         return ""
@@ -222,7 +230,8 @@ def _corrigir_requisicoes(passos: list, ops: dict, massa: dict) -> list:
 def _validar_cenario(c: dict, ops: dict, escopo: dict) -> dict:
     massa = escopo.get("massa_de_dados") or {}
     negativo = any("negativ" in str(t).lower() for t in c.get("tags") or [])
-    passos = _corrigir_requisicoes([_norm_passo(p) for p in c.get("passos") or [] if isinstance(p, dict)], ops, massa)
+    brutos = c.get("passos") if isinstance(c.get("passos"), list) else []
+    passos = _corrigir_requisicoes([_norm_passo(p) for p in brutos if isinstance(p, dict)], ops, massa)
     passos = _completar_login(passos, ops)
     guardadas, houve_requisicao, verificacoes, ultima = set(), False, 0, None
     for i, p in enumerate(passos, start=1):
@@ -300,22 +309,32 @@ def _validar_cenario(c: dict, ops: dict, escopo: dict) -> dict:
             p["operacao"] = ultima["uid"]
     if not verificacoes or not any(p["acao"] in VERIFICACOES for p in passos):
         raise Descartar("o cenário não tem nenhuma verificação")
-    return {"nome": str(c.get("nome") or "").strip() or "Cenário", "fluxo": str(c.get("fluxo") or ""),
-            "tags": [str(t) for t in c.get("tags") or []], "passos": passos}
+    passos = [{"acao": p["acao"], **{k: p[k] for k in CAMPOS_DA_ACAO[p["acao"]] if k in p}} for p in passos]
+    tags = c.get("tags") if isinstance(c.get("tags"), list) else []
+    return {"nome": _texto(c.get("nome")).strip()[:120] or "Cenário", "fluxo": _texto(c.get("fluxo")),
+            "tags": [_texto(t) for t in tags if _texto(t).strip()], "passos": passos}
 
 
 def validate_plan(plano: dict, api: dict, escopo: dict) -> dict:
+    """Nunca levanta exceção: o que a IA mandar de estranho vira cenário descartado, com o motivo."""
     ops = {o["uid"]: o for o in api["operacoes"]}
-    cenarios, nao = [], [dict(n) for n in plano.get("nao_cobertos") or [] if isinstance(n, dict)]
-    nomes = set()
-    for c in plano.get("cenarios") or []:
+    plano = plano if isinstance(plano, dict) else {}
+    brutos = plano.get("cenarios") if isinstance(plano.get("cenarios"), list) else []
+    nao = [{"fluxo": _texto(n.get("fluxo")), "motivo": _texto(n.get("motivo")) or "sem motivo informado pela IA"}
+           for n in (plano.get("nao_cobertos") if isinstance(plano.get("nao_cobertos"), list) else [])
+           if isinstance(n, dict)]
+    cenarios, nomes = [], set()
+    for c in brutos:
         if not isinstance(c, dict):
+            nao.append({"fluxo": "", "motivo": "A IA mandou um cenário em formato inválido (descartado)"})
             continue
         try:
             ok = _validar_cenario(c, ops, escopo)
-        except Descartar as e:
-            nao.append({"fluxo": str(c.get("fluxo") or c.get("nome") or ""),
-                        "motivo": f"Cenário '{c.get('nome', '')}' descartado: {e}"})
+        except Exception as e:
+            if not isinstance(e, Descartar):          # formato que ninguém previu: descarta, não trava
+                e = Descartar(f"o plano veio num formato inesperado ({type(e).__name__}: {str(e)[:80]})")
+            nao.append({"fluxo": _texto(c.get("fluxo") or c.get("nome") or ""),
+                        "motivo": f"Cenário '{_texto(c.get('nome'))}' descartado: {e}"})
             continue
         base, n = ok["nome"], 2
         while ok["nome"].lower() in nomes:                    # nomes repetidos viram "Nome (2)"
