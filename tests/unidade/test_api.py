@@ -226,3 +226,27 @@ def test_parametros_e_corpo_em_texto_como_o_gemini_manda():
     assert json.loads(passos[0]["corpo"]) == {"usuario": "oscar", "senha": "secret"} and "variavel" not in passos[0]
     assert json.loads(passos[4]["corpo"]) == {"nome": "${NOME}", "preco": 10.5}
     assert passos[7]["parametros"] == [{"nome": "id", "valor": "${id_item}"}]
+
+
+def test_corpo_dentro_de_parametros():
+    """Visto no plano_ia.json real: o Gemini preenche 'parametros' mas não 'corpo_campos'.
+    O que não é parâmetro da operação vai para o corpo."""
+    from regressao_api.cenarios import OPENAPI
+    api = mapeador.mapear(OPENAPI)
+    p = _plano({"acao": "requisitar", "operacao": "OP2", "parametros": "usuario=oscar; senha=secret", "valor": "", "variavel": ""},
+               {"acao": "verificar_status", "valor": "200"},
+               {"acao": "guardar_como", "campo": "token", "variavel": "token"},
+               {"acao": "autenticar", "variavel": "token"},
+               {"acao": "requisitar", "operacao": "OP4", "parametros": "nome=${NOME}; preco=10.5"},
+               {"acao": "verificar_status", "valor": "201"},
+               {"acao": "guardar_como", "campo": "id", "variavel": "id_item"},
+               {"acao": "requisitar", "operacao": "OP6", "parametros": "id=${id_item}; nome=Novo; preco=2"},
+               {"acao": "verificar_status", "valor": "200"})
+    passos = validador.validate_plan(p, api, {**ESCOPO, "ambiente_de_teste": True})["cenarios"][0]["passos"]
+    assert json.loads(passos[0]["corpo"]) == {"usuario": "oscar", "senha": "secret"} and "parametros" not in passos[0]
+    assert json.loads(passos[4]["corpo"]) == {"nome": "${NOME}", "preco": 10.5}
+    assert passos[7]["parametros"] == [{"nome": "id", "valor": "${id_item}"}]
+    assert json.loads(passos[7]["corpo"]) == {"nome": "Novo", "preco": 2}
+    # Operação sem corpo continua barrando parâmetro inventado
+    errado = _plano({"acao": "requisitar", "operacao": "OP1", "parametros": "x=1"}, {"acao": "verificar_status", "valor": "200"})
+    assert "não existe" in validador.validate_plan(errado, api, ESCOPO)["nao_cobertos"][0]["motivo"]

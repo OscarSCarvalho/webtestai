@@ -12,7 +12,7 @@ from ia.planejador import massa_para_ia
 from modalidades.api.mapeador import resumo_schema
 
 ACOES = {
-    "requisitar":        "operacao (uid) + parametros (caminho/consulta/cabeçalho) + corpo_campos (campos do corpo, se a operação tiver corpo)",
+    "requisitar":        "operacao (uid) + parametros = TODOS os dados da requisição em 'nome=valor; nome=valor' (caminho, consulta e campos do corpo)",
     "autenticar":        "variavel = nome da variável que guarda o token; daí em diante as requisições enviam Authorization: Bearer <token>",
     "guardar_como":      "campo (caminho no JSON da última resposta, ex: id, dados.itens[0].id) + variavel = nome para usar depois como ${nome}",
     "verificar_status":  "valor = código HTTP esperado (ex: 201)",
@@ -40,13 +40,13 @@ REGRAS:
 7. Todo cenário é independente: não dependa de dados criados por outro cenário. Para consultar,
    alterar ou apagar algo, crie no próprio cenário (requisitar o POST), guarde o id com
    "guardar_como" e use ${nome_da_variavel} nos passos seguintes.
-8. PARÂMETROS E CORPO são texto no formato "nome=valor; nome=valor":
-   - "parametros": os parâmetros de caminho, consulta ou cabeçalho, com os nomes EXATOS da operação
-     (ex: "id=${id_item}" ou "nome=${NOME}; pagina=1"). Todo parâmetro de caminho ({id}) é obrigatório.
-   - "corpo_campos": OBRIGATÓRIO em toda operação que tem "corpo", um par por campo do schema
-     (ex: "usuario=oscar; senha=secret"). Campo dentro de objeto: "endereco.cep=01001-000".
-     O programa monta o JSON e converte números e true/false pelo schema. Para teste negativo,
-     omita de propósito só o campo pedido (ex: "nome=Caneta" sem o preco).
+8. "parametros" leva TODOS os dados da requisição, em texto "nome=valor; nome=valor": parâmetros
+   de caminho ({id}), de consulta E os campos do corpo, com os nomes EXATOS da operação.
+   Ex.: login -> "usuario=oscar; senha=secret"; criar -> "nome=${NOME}; preco=10.5";
+   consultar -> "id=${id_item}". O programa separa o que vai no caminho, na consulta e no corpo,
+   monta o JSON e converte números e true/false pelo schema. Campo dentro de objeto:
+   "endereco.cep=01001-000". Toda operação com corpo PRECISA dos campos do corpo em "parametros".
+   Para teste negativo, omita de propósito só o campo pedido (ex: "nome=Caneta" sem o preco).
 9. VALOR ESCRITO NO FLUXO VEM PRIMEIRO: se o fluxo do escopo der um valor literal (ex: "usuario oscar
    e senha secret", "preço 10.5", "id 999"), use exatamente esse valor no corpo ou nos parâmetros,
    sem trocar por variável da massa. Isso vale principalmente para credenciais de login.
@@ -69,17 +69,17 @@ REGRAS:
 12. Cenários negativos (ex: corpo sem campo obrigatório, id inexistente, sem autenticação) são
    bem-vindos quando o fluxo pedir: verifique o código de erro documentado (400, 401, 404, 422).
 13. Nomes de cenários em português, curtos e únicos. Tags: smoke, funcional, contrato, negativo, seguranca.
-14. Campos de cada passo: "parametros" e "corpo_campos" só no requisitar; "variavel" SÓ em
-   guardar_como e autenticar (NUNCA no requisitar: o requisitar não guarda nada sozinho); valores são o VALOR real ou uma variável ${NOME}, nunca o formato da
+14. Campos de cada passo: "parametros" só no requisitar; "variavel" SÓ em guardar_como e
+   autenticar (NUNCA no requisitar: o requisitar não guarda nada sozinho); valores são o VALOR real ou uma variável ${NOME}, nunca o formato da
    massa (xxxxx, 999). Toda requisição deve ser seguida de pelo menos verificar_status.
 
 EXEMPLO de cenário bem montado (API com POST /login = OP2, POST /itens = OP4, GET /itens/{id} = OP5):
 {"nome": "Criar e consultar item", "fluxo": "...", "tags": ["funcional"], "passos": [
-  {"acao": "requisitar", "operacao": "OP2", "corpo_campos": "usuario=oscar; senha=secret"},
+  {"acao": "requisitar", "operacao": "OP2", "parametros": "usuario=oscar; senha=secret"},
   {"acao": "verificar_status", "valor": "200"},
   {"acao": "guardar_como", "campo": "token", "variavel": "token"},
   {"acao": "autenticar", "variavel": "token"},
-  {"acao": "requisitar", "operacao": "OP4", "corpo_campos": "nome=${NOME}; preco=10.5"},
+  {"acao": "requisitar", "operacao": "OP4", "parametros": "nome=${NOME}; preco=10.5"},
   {"acao": "verificar_status", "valor": "201"},
   {"acao": "guardar_como", "campo": "id", "variavel": "id_item"},
   {"acao": "requisitar", "operacao": "OP5", "parametros": "id=${id_item}"},
@@ -107,10 +107,9 @@ PLANO_SCHEMA = {
                                 "operacao": {"type": "string", "description": "uid da operação (OP3). Só no requisitar"},
                                 # Texto "nome=valor; nome=valor": o Gemini descarta listas aninhadas
                                 # neste nível do schema (visto na prática: nunca vinham preenchidas)
-                                "parametros": {"type": "string", "description": "Só no requisitar: "
-                                               "parâmetros de caminho, consulta ou cabeçalho, ex: id=${id_item}; pagina=1"},
-                                "corpo_campos": {"type": "string", "description": "Só no requisitar, obrigatório "
-                                                 "se a operação tem corpo: ex: usuario=oscar; senha=secret"},
+                                "parametros": {"type": "string", "description": "Só no requisitar: TODOS os dados "
+                                               "da requisição (caminho, consulta e campos do corpo), ex: "
+                                               "usuario=oscar; senha=secret  ou  id=${id_item}"},
                                 "campo":    {"type": "string", "description": "caminho no JSON da resposta (ex: id, dados.token)"},
                                 "valor":    {"type": "string"},
                                 "variavel": {"type": "string", "description": "Só em guardar_como e autenticar: "

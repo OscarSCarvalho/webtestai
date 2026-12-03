@@ -188,6 +188,15 @@ def _corrigir_requisicoes(passos: list, ops: dict, massa: dict) -> list:
         p.pop("variavel", None)
         campos = p.pop("corpo_campos", None)
         op = ops.get(p.get("operacao", ""))
+        if op and op["corpo"] and "corpo" not in p:
+            # A IA manda tudo em "parametros": o que não é parâmetro da operação vai para o corpo
+            nomes = {x["nome"] for x in op["parametros"]}
+            extras = [x for x in p.get("parametros", []) if x["nome"] not in nomes]
+            if extras:
+                p["parametros"] = [x for x in p.get("parametros", []) if x["nome"] in nomes]
+                if not p["parametros"]:
+                    p.pop("parametros")
+                campos = (campos or []) + [{"campo": x["nome"], "valor": x["valor"]} for x in extras]
         if campos and "corpo" not in p:                      # formato novo: campo + valor
             p["corpo"] = montar_corpo(campos, ((op or {}).get("corpo") or {}).get("schema") or {})
         for x in p.get("parametros", []):
