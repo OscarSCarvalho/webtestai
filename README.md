@@ -124,7 +124,7 @@ npx cypress verify          # deve mostrar "Verified Cypress!"
 streamlit run app.py
 ```
 
-A tela mostra o progresso em 4 passos: **Escopo → Plano → Execução → Resultado**.
+No topo há três telas: **Testar** (o fluxo de sempre), **Histórico** (todas as execuções) e **Ambiente** (confere a instalação). Em *Testar*, a tela mostra o progresso em 4 passos: **Escopo → Plano → Execução → Resultado**.
 
 ![Plano revisado e resultado na interface](docs/img/interface-plano-resultado.png)
 
@@ -132,8 +132,32 @@ A tela mostra o progresso em 4 passos: **Escopo → Plano → Execução → Res
 |-------|----------------|
 | **1. O que testar** | URL, objetivo, fluxos (um por linha), usuário e senha de login. Em *Mais opções*: outras páginas para mapear e o que fica fora do escopo. Em *Massa de dados*: os dados dos formulários (veja abaixo) |
 | **2. Revise o plano** | Tabela com os cenários da IA: marque quais vai rodar. Veja os passos de cada cenário e o código gerado. Fluxos que a IA não conseguiu cobrir aparecem em amarelo, com o motivo |
-| **3. Rodar** | Um clique, com o log ao vivo |
-| **4. Resultado** | Placar (cenários, passaram, falharam, % de sucesso), tabela com mensagens de erro, prints das falhas e downloads |
+| **3. Rodar** | Um clique. O teste roda em segundo plano, com o log ao vivo e o botão *Cancelar*. Pode recarregar a página ou ir ao Histórico: o teste continua, e ao voltar a tela retoma o acompanhamento. Clicou em Rodar de novo com um teste em andamento? Ele entra na fila e roda em seguida |
+| **4. Resultado** | Placar (cenários, passaram, falharam, % de sucesso), tabela com mensagens de erro, prints das falhas, downloads e quantos tokens da IA o plano usou |
+
+### Histórico e Ambiente
+
+| Tela | O que mostra |
+|------|--------------|
+| **Histórico** | Todas as execuções: data, site, framework, status (*Na fila*, *Rodando*, *Concluída*, *Falhou*, *Cancelada*), quantos passaram e os tokens da IA. *Abrir* leva o teste de volta para *Testar*, com plano, código e resultado. Testes feitos antes desta versão entram sozinhos no histórico |
+| **Ambiente** | *Verificar agora* confere navegadores do Playwright, Robot Browser, Node.js, Cypress, chave do Gemini, banco do histórico e cofre de senhas, dizendo o comando que resolve cada pendência |
+
+### Senhas
+
+A senha do login **não fica gravada** no `escopo.yaml` da pasta do teste, nem nos testes gerados. Ela vai para `webtestai/config/segredos.yaml` (fora do Git, só na sua máquina), e o escopo guarda apenas uma referência, como `senha: ${SEGREDO:login_www_saucedemo_com_standard_user}`. Os testes gerados leem a senha da variável de ambiente `WEBTESTAI_LOGIN_SENHA`, que a ferramenta preenche ao rodar.
+
+Para rodar um teste gerado **por fora** da ferramenta, defina a variável antes:
+
+```bash
+# Windows (cmd)
+set WEBTESTAI_LOGIN_SENHA=minha_senha
+# Linux, Mac ou Git Bash
+export WEBTESTAI_LOGIN_SENHA=minha_senha
+
+robot scenarios.robot
+```
+
+No Cypress, a variável é `CYPRESS_WEBTESTAI_LOGIN_SENHA`. Num escopo escrito à mão, pode continuar pondo a senha direto (`senha: secret_sauce`) ou usar a referência `${SEGREDO:nome}` com o nome que está no `segredos.yaml`.
 
 ### Barra lateral
 
@@ -313,7 +337,7 @@ Cada execução cria uma pasta em `webtestai/reports/` com o nome `dominio_AAAAM
 
 ```
 reports/www_saucedemo_com_20261128_131500/
-├── escopo.yaml        ← o que foi pedido (usado para trocar de framework)
+├── escopo.yaml        ← o que foi pedido, sem a senha (usado para trocar de framework)
 ├── elements.json      ← elementos mapeados, com uid, e dados do login (sem senha)
 ├── plano.json         ← cenários da IA + fluxos não cobertos
 ├── scenarios.robot    ← Robot Framework          ┐
@@ -321,6 +345,7 @@ reports/www_saucedemo_com_20261128_131500/
 ├── cenarios.cy.js     ← Cypress                  ┘
 ├── relatorio.html     ← relatório do Web Testaí (qualquer framework)
 ├── execucao.log       ← tudo o que apareceu durante a execução
+├── uso_ia.json        ← tokens que a IA usou para fazer o plano
 └── report.html, log.html, output.xml   ← nativos do Robot (só Robot)
 ```
 
@@ -511,6 +536,7 @@ webtestai/                         ← raiz do repositório
 └── webtestai/                     ← código da ferramenta
     ├── README.md                  ← guia rápido para quem mexe no código
     ├── main.py                    ← CLI: lê os parâmetros e chama o orquestrador
+    ├── trabalhador.py             ← roda a fila (a interface o sobe sozinha)
     ├── escopo.yaml                ← escopo de exemplo
     ├── requirements.txt
     ├── config/
@@ -524,7 +550,10 @@ webtestai/                         ← raiz do repositório
     │   ├── contratos.py           ← Inventario, PedidoIA, PedidoExecucao, Resultado, Modalidade, Motor
     │   ├── orquestrador.py        ← fluxo: mapear, planejar, validar, gerar, executar, relatório
     │   ├── resultados.py          ← leitura de resultados no formato comum
-    │   └── relatorio.py           ← relatorio.html
+    │   ├── relatorio.py           ← relatorio.html
+    │   ├── segredos.py            ← cofre de senhas (config/segredos.yaml)
+    │   ├── armazenamento.py       ← histórico em SQLite (dados/webtestai.db); único lugar com SQL
+    │   └── fila.py                ← fila de execução e trabalhador em segundo plano
     ├── ia/                        ← a IA só planeja
     │   ├── adaptador.py           ← ponto único para qualquer provedor + registro de tokens
     │   ├── planejador.py          ← monta o pedido; massa vai só como formato
@@ -539,6 +568,7 @@ webtestai/                         ← raiz do repositório
     │       └── motor.py           ← validação e execução
     ├── modules/                   ← repasses para os novos lugares (saem numa fase seguinte) + reporter.py
     ├── cypress_runner/            ← pasta para rodar Cypress (npm install uma vez)
+    ├── dados/                     ← banco do histórico (ignorado pelo git)
     └── reports/                   ← saídas (ignorado pelo git)
 ```
 
@@ -577,6 +607,8 @@ webtestai/                         ← raiz do repositório
 | **`Element is not an <input>` / `Not a checkbox`** | Não deve ocorrer com o seletor único; se ocorrer, veja o `css_selector` do elemento no `elements.json` |
 | **"Strict mode violation"** | Raro. Edite o seletor no arquivo gerado |
 | **"A execução terminou sem gerar resultado"** | O framework parou antes de rodar. A tela mostra o final do log; a causa está lá |
+| **Teste fica em "Na fila" e não começa** | Outro teste está rodando. Se nada estiver rodando, abra o Histórico (ele sobe o trabalhador de novo) ou rode `python webtestai/trabalhador.py` para ver o erro |
+| **Login falha rodando o teste por fora** | Defina `WEBTESTAI_LOGIN_SENHA` (veja *Senhas*, seção 4) |
 | **`No keyword with name 'Fazer Login'`** | Teste mapeado numa versão antiga. Gere o plano de novo |
 | **`Executable doesn't exist ... chrome-headless-shell`** | Rode `rfbrowser init` (Robot) ou `playwright install chromium` |
 | **Cypress: botão Rodar não aparece** | Instale o Cypress (seção 3, passo 5) e reinicie a interface |

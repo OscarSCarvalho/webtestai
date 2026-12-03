@@ -6,3 +6,5 @@ config/.env
 config/massa.yaml
 .DS_Store
 *.xml
+config/segredos.yaml
+dados/

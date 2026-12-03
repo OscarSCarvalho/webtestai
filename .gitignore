@@ -19,3 +19,5 @@ webtestai/config/massa.yaml
 
 # Robot Framework logs temporários
 playwright-log.txt
+webtestai/config/segredos.yaml
+webtestai/dados/

@@ -5,7 +5,7 @@
 const URL = "{BASE}/index.html"
 const DADOS = {
   "login": "oscar",
-  "senha": "secret",
+  "senha": Cypress.env("WEBTESTAI_LOGIN_SENHA") || "",
   "empresa": "Athos Tecnologia",
   "cnpj": "62.055.397/0001-76",
   "nome": "Oscar",
@@ -24,7 +24,7 @@ const DADOS = {
 const LOGIN = {
   "url": "{BASE}/index.html",
   "usuario": "oscar",
-  "senha": "secret"
+  "senha": Cypress.env("WEBTESTAI_LOGIN_SENHA") || ""
 }
 
 function login() {

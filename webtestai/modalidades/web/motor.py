@@ -145,6 +145,21 @@ def validate(framework: str, test_file: Path, output_dir: Path) -> bool:
     return False
 
 
+def env_segredos(output_dir: Path) -> dict:
+    """Senha do login para os testes gerados (eles a leem de WEBTESTAI_LOGIN_SENHA; o Cypress, de
+    CYPRESS_WEBTESTAI_LOGIN_SENHA). Vem do escopo da execução, resolvido do cofre só em memória."""
+    from core.scope import load_scope
+    from nucleo.segredos import ENV_SENHA_LOGIN
+    escopo = output_dir / "escopo.yaml"
+    if not escopo.exists():
+        return {}
+    try:
+        senha = str((load_scope(str(escopo)).get("login") or {}).get("senha") or "")
+    except Exception:          # escopo antigo/incompleto: o teste roda como antes
+        return {}
+    return {ENV_SENHA_LOGIN: senha, f"CYPRESS_{ENV_SENHA_LOGIN}": senha} if senha else {}
+
+
 def build_run(framework: str, test_file: Path, output_dir: Path, browser: str = "chromium",
               headed: bool = False, only: list | None = None, slowmo: int = 0):
     """
@@ -152,7 +167,7 @@ def build_run(framework: str, test_file: Path, output_dir: Path, browser: str = 
     only = nomes dos cenários a rodar (None = todos). Retorna None se o framework não estiver instalado.
     """
     env = {**os.environ, "BROWSER": browser, "HEADLESS": "false" if headed else "true", "SLOWMO": str(int(slowmo)),
-           "PYTHONIOENCODING": "utf-8", "PYTHONUNBUFFERED": "1"}
+           "PYTHONIOENCODING": "utf-8", "PYTHONUNBUFFERED": "1", **env_segredos(output_dir)}
     if framework == "robot":
         cmd = build_command(test_file, output_dir, browser, headed, slowmo)
         for name in only or []:

@@ -101,6 +101,9 @@ def load_scope(path: Optional[str], url: Optional[str] = None) -> dict:
     # massa e o site respondia "senha errada". Para outra senha num fluxo, use outro campo
     # da massa (ex.: senha_nova -> ${SENHA_NOVA}).
     if scope["login"]:
+        # A senha pode vir como referência ao cofre (${SEGREDO:nome}): o valor só existe em memória.
+        from nucleo.segredos import resolver
+        scope["login"] = {**scope["login"], "senha": resolver(scope["login"].get("senha"))}
         if scope["login"].get("usuario"):
             scope["massa_de_dados"]["login"] = str(scope["login"]["usuario"])
         if scope["login"].get("senha"):

@@ -14,7 +14,7 @@ ${CHANNEL}    ${EMPTY}
 ${BLOQUEAR_ANUNCIOS}    True
 ${REGRAS_ANUNCIOS}    MAP *.googlesyndication.com ~NOTFOUND, MAP googlesyndication.com ~NOTFOUND, MAP *.doubleclick.net ~NOTFOUND, MAP doubleclick.net ~NOTFOUND, MAP *.googleadservices.com ~NOTFOUND, MAP googleadservices.com ~NOTFOUND, MAP *.adservice.google.com ~NOTFOUND, MAP adservice.google.com ~NOTFOUND, MAP *.googletagservices.com ~NOTFOUND, MAP googletagservices.com ~NOTFOUND, MAP *.fundingchoicesmessages.google.com ~NOTFOUND, MAP fundingchoicesmessages.google.com ~NOTFOUND, MAP *.google-analytics.com ~NOTFOUND, MAP google-analytics.com ~NOTFOUND, MAP *.amazon-adsystem.com ~NOTFOUND, MAP amazon-adsystem.com ~NOTFOUND, MAP *.adnxs.com ~NOTFOUND, MAP adnxs.com ~NOTFOUND, MAP *.taboola.com ~NOTFOUND, MAP taboola.com ~NOTFOUND, MAP *.outbrain.com ~NOTFOUND, MAP outbrain.com ~NOTFOUND, MAP *.criteo.com ~NOTFOUND, MAP criteo.com ~NOTFOUND, MAP *.criteo.net ~NOTFOUND, MAP criteo.net ~NOTFOUND, MAP *.pubmatic.com ~NOTFOUND, MAP pubmatic.com ~NOTFOUND, MAP *.rubiconproject.com ~NOTFOUND, MAP rubiconproject.com ~NOTFOUND, MAP *.media.net ~NOTFOUND, MAP media.net ~NOTFOUND, MAP *.moatads.com ~NOTFOUND, MAP moatads.com ~NOTFOUND
 ${LOGIN}    Admin
-${SENHA}    admin123
+${SENHA}    %{WEBTESTAI_LOGIN_SENHA=}
 ${EMPRESA}    Athos Tecnologia
 ${CNPJ}    62.055.397/0001-76
 ${NOME}    Oscar
@@ -33,7 +33,7 @@ ${LOGIN_URL}    {BASE}/login.html
 ${LOGIN_CAMPO_USUARIO}    css=input[name="username"]
 ${LOGIN_CAMPO_SENHA}    css=input[name="password"]
 ${LOGIN_USUARIO}    Admin
-${LOGIN_SENHA}    admin123
+${LOGIN_SENHA}    %{WEBTESTAI_LOGIN_SENHA=}
 
 # Locators capturados pelo scraper (a IA não escreve locator)
 ${E10}    css=a[href="pim.html"]    # PIM
