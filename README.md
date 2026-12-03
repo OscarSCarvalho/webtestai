@@ -373,6 +373,15 @@ O validador descarta, explicando o motivo em *Não coberto*: operação que não
 
 **Checagem extra de contrato (opcional, sem IA):** com o [Schemathesis](https://schemathesis.readthedocs.io/) instalado (`pip install schemathesis`), aparece em *Rodar os testes* a opção de também gerar muitas requisições automáticas a partir do OpenAPI e conferir as respostas (erros 500, status e formatos fora do contrato). Sem ambiente de teste, só GET. O resumo entra no `relatorio.html` e o log completo em `schemathesis.log`.
 
+**Variáveis prontas:** `${UNICO}` (8 dígitos que mudam a cada execução) e `${HOJE}` (data AAAA-MM-DD). A IA usa `${UNICO}` em campos que a API não deixa repetir, como e-mail ou CPF (`teste${UNICO}@empresa.com`), para o teste poder rodar várias vezes sem "já cadastrado".
+
+**Testar a ferramenta contra várias APIs (bateria):** para medir se a IA se perde em APIs diferentes, rode na raiz `python tests/bateria_api.py`. Ela roda cada API do zoológico (`tests/regressao_api/zoo.py`: pedidos, clientes e uma API com 200 operações) e algumas públicas (Petstore, httpbin, FakeRESTApi), 3 vezes cada, com o Gemini de verdade. Em cada rodada, executa Robot e pytest. O relatório sai em `webtestai/reports/bateria_<data>/relatorio.html`, com:
+- cenários aproveitados e descartados, e os motivos de descarte;
+- quanto passou em cada framework, as diferenças entre Robot e pytest e a variação entre as rodadas;
+- os fluxos que ficaram sem cenário e os tokens gastos.
+
+Cada falha vem classificada como IA, ferramenta, API ou rede. As opções são `--rodadas 1`, `--so-locais` (sem internet), `--alvos pedidos,petstore` e `--simulado` (sem Gemini). Para usar o zoológico na interface, rode `python tests/regressao_api/zoo.py`, que sobe as APIs nas portas 8771 a 8773 com o OpenAPI em `/openapi.json`.
+
 **Exemplo pronto:** a pasta [`exemplos/api/`](exemplos/api/) tem escopos da *Loja API*, uma API de demonstração que vem com a ferramenta. Suba a API com `python tests/regressao_api/servidor_api.py` (fica em `http://127.0.0.1:8770`) e carregue `exemplos/api/loja_api.yaml` na interface.
 
 ---
