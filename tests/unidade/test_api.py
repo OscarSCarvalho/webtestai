@@ -289,6 +289,16 @@ def test_variaveis_prontas_cpf_cnpj_e_numero():
                {"acao": "verificar_status", "valor": "201"})
     corpo = validador.validate_plan(p, api, {**ESCOPO, "ambiente_de_teste": True})["cenarios"][0]["passos"][0]["corpo"]
     assert json.loads(corpo) == {"nome": "x", "preco": {"$numero": "${UNICO}"}}
-    final = a.json_preenchido(corpo, {}, {})
-    assert isinstance(final["preco"], int) and final["preco"] == int(a.PRONTAS["UNICO"])
-    assert a.preencher("${CPF_UNICO}") == a.PRONTAS["CPF_UNICO"]
+    v = {}
+    final = a.json_preenchido(corpo, {}, v)
+    assert isinstance(final["preco"], int) and final["preco"] == int(v["UNICO"])
+
+
+def test_valores_unicos_por_cenario():
+    """Visto na 2ª bateria: com um CPF único por execução, o 2º cenário esbarrava no CPF do 1º (409)."""
+    from modalidades.api import apoio_api as a
+    cenario1, cenario2 = {}, {}
+    cpf1 = a.preencher("${CPF_UNICO}", {}, cenario1)
+    assert a.preencher("${CPF_UNICO}", {}, cenario1) == cpf1          # mesmo valor dentro do cenário
+    assert a.preencher("${CPF_UNICO}", {}, cenario2) != cpf1          # outro cenário, outro valor
+    assert a.json_preenchido('{"cpf": "${CPF_UNICO}"}', {}, cenario1) == {"cpf": cpf1}

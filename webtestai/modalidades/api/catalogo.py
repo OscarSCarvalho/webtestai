@@ -55,8 +55,10 @@ REGRAS:
    invente valores parecidos.
    Variáveis em MAIÚSCULAS são da massa; em minúsculas são as criadas por "guardar_como".
    Uma variável só pode ser usada DEPOIS do "guardar_como" que a cria, no mesmo cenário.
-   Variáveis prontas, novas a cada execução: ${UNICO} (número de 8 dígitos), ${CPF_UNICO} (CPF válido,
-   11 dígitos), ${CNPJ_UNICO} (CNPJ válido, 14 dígitos) e ${HOJE} (data AAAA-MM-DD).
+   Variáveis prontas: ${UNICO} (número de 8 dígitos), ${CPF_UNICO} (CPF válido, 11 dígitos),
+   ${CNPJ_UNICO} (CNPJ válido, 14 dígitos) e ${HOJE} (data AAAA-MM-DD). Cada CENÁRIO ganha os seus
+   valores: dentro do cenário a mesma variável repete o mesmo valor (bom para testar duplicidade),
+   e outro cenário recebe valores novos.
    Campo que a API não deixa repetir: CPF -> ${CPF_UNICO}; CNPJ -> ${CNPJ_UNICO}; e-mail, login ou
    código -> ${UNICO} dentro do valor (ex: "email=teste${UNICO}@exemplo.com"); id numérico -> ${UNICO}.
    Nunca use ${UNICO} sozinho num campo que exige outro tamanho (CPF tem 11 dígitos).
@@ -74,6 +76,8 @@ REGRAS:
    Em verificar_campo use valores que você controla (os que você enviou ou guardou), não invente.
 12. Cenários negativos (ex: corpo sem campo obrigatório, id inexistente, sem autenticação) são
    bem-vindos quando o fluxo pedir: verifique o código de erro documentado (400, 401, 404, 422).
+   Para "id que não existe", use um valor literal do tipo certo e improvável (ex: 999999999 para
+   número, 00000000-0000-0000-0000-000000000000 para UUID), nunca uma variável da massa.
 13. Nomes de cenários em português, curtos e únicos. Tags: smoke, funcional, contrato, negativo, seguranca.
 14. Campos de cada passo: "parametros" só no requisitar; "variavel" SÓ em guardar_como e
    autenticar (NUNCA no requisitar: o requisitar não guarda nada sozinho); valores são o VALOR real ou uma variável ${NOME}, nunca o formato da

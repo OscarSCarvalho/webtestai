@@ -34,17 +34,23 @@ def cnpj_valido():
     return base + d1 + _digito(base + d1, [6, 5, 4, 3, 2, 9, 8, 7, 6, 5, 4, 3, 2])
 
 
-# Variáveis prontas, novas a cada execução (para o que a API não deixa repetir)
-PRONTAS = {"UNICO": f"{random.randint(10000000, 99999999)}", "HOJE": date.today().isoformat(),
-           "CPF_UNICO": cpf_valido(), "CNPJ_UNICO": cnpj_valido()}
+# Variáveis prontas (para o que a API não deixa repetir). Cada CENÁRIO ganha os seus valores:
+# iguais dentro do cenário (cadastrar duas vezes o mesmo ${CPF_UNICO} dá "já cadastrado") e
+# diferentes entre cenários (um cenário não esbarra no que o outro cadastrou).
+GERADORES = {"UNICO": lambda: f"{random.randint(10000000, 99999999)}", "HOJE": lambda: date.today().isoformat(),
+             "CPF_UNICO": cpf_valido, "CNPJ_UNICO": cnpj_valido}
+PRONTAS = {k: f() for k, f in GERADORES.items()}      # valores usados fora de um cenário
 
 
 def _valor(nome, fontes):
     for f in fontes:
         if f is not None and nome in f:
             return f[nome]
-    if nome in PRONTAS:
-        return PRONTAS[nome]
+    if nome in GERADORES:
+        valor = GERADORES[nome]()
+        if len(fontes) > 1 and isinstance(fontes[1], dict):   # fontes = DADOS, variáveis do cenário, AUTH
+            fontes[1][nome] = valor                            # guarda no cenário: o mesmo valor até o fim dele
+        return valor
     raise AssertionError(f"Variável ${{{nome}}} sem valor")
 
 
