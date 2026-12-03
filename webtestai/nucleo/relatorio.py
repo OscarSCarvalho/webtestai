@@ -62,6 +62,11 @@ footer{color:#8A94AD;font-size:.8rem;margin-top:30px}
 """
 
 
+def nome_framework(framework: str) -> str:
+    from modalidades.api.geradores.comum import FRAMEWORKS as API
+    return {**API, **FRAMEWORKS}.get(framework, {"nome": framework})["nome"]
+
+
 def _img(path: Path) -> str:
     data = base64.b64encode(path.read_bytes()).decode()
     return f'<img src="data:image/png;base64,{data}" alt="Print da falha: {html.escape(path.name)}">'
@@ -80,11 +85,25 @@ ACAO_TXT = {"abrir": "abrir", "login": "fazer login", "clicar": "clicar em", "pr
             "verificar_visivel": "verificar que está visível", "verificar_texto": "verificar o texto",
             "verificar_valor": "verificar o valor de", "verificar_marcado": "verificar marcado",
             "verificar_desmarcado": "verificar desmarcado", "verificar_url": "verificar que a URL contém",
-            "verificar_titulo": "verificar que o título contém"}
+            "verificar_titulo": "verificar que o título contém",
+            # API
+            "requisitar": "requisitar", "autenticar": "autenticar com", "guardar_como": "guardar",
+            "verificar_status": "verificar status", "verificar_campo": "verificar o campo",
+            "verificar_header": "verificar o cabeçalho", "verificar_schema": "verificar o contrato (schema)",
+            "verificar_tempo": "verificar tempo máximo (ms)"}
 
 
 def _step_txt(p: dict, nomes: dict) -> str:
     acao = html.escape(ACAO_TXT.get(p.get("acao", ""), p.get("acao", "")))
+    if p.get("acao") == "requisitar":                 # API: "requisitar POST /itens"
+        return f"<code>{acao}</code> {html.escape(nomes.get(p.get('operacao', ''), p.get('operacao', '')))}"
+    if p.get("acao") == "guardar_como":
+        return f"<code>{acao}</code> {html.escape(p.get('campo', ''))} → ${{{html.escape(p.get('variavel', ''))}}}"
+    if p.get("acao") in ("verificar_campo", "verificar_header"):
+        return (f"<code>{acao}</code> {html.escape(p.get('campo', ''))}"
+                + (f" = {html.escape(p['valor'])}" if p.get("valor") else ""))
+    if p.get("acao") == "autenticar":
+        return f"<code>{acao}</code> ${{{html.escape(p.get('variavel', ''))}}}"
     uid = p.get("elemento", "") or ""
     el = html.escape(f'"{nomes[uid]}"' if uid in nomes else uid)
     val = p.get("valor")
@@ -107,6 +126,9 @@ def build_report(run_dir: Path, framework: str) -> Path | None:
             d = (e.get("label") or e.get("text") or e.get("placeholder") or e.get("aria_label")
                  or e.get("name") or e.get("tag") or "").strip().replace("\n", " ")
             nomes[e["uid"]] = d[:50]
+    if (run_dir / "operacoes.json").exists():      # API: OP3 -> "POST /itens"
+        for o in json.loads((run_dir / "operacoes.json").read_text(encoding="utf-8")).get("operacoes", []):
+            nomes[o["uid"]] = f"{o['metodo']} {o['caminho']}"
     scope_url, objetivo = "", ""
     if (run_dir / "escopo.yaml").exists():
         import yaml
@@ -144,6 +166,12 @@ def build_report(run_dir: Path, framework: str) -> Path | None:
     extra = ""
     if sobras:
         extra = "<h2>Outros prints</h2>" + "".join(_img(p) for p in sobras)
+    contrato = ""
+    if (run_dir / "schemathesis.log").exists():         # API: checagem extra de contrato (Schemathesis)
+        linhas = (run_dir / "schemathesis.log").read_text(encoding="utf-8", errors="replace").splitlines()
+        inicio = next((i for i, l in enumerate(linhas) if l.strip().startswith(("Failures:", "API Operations:"))), max(0, len(linhas) - 40))
+        contrato = ("<h2>Checagem de contrato (Schemathesis)</h2>"
+                    f'<pre class="erro" style="white-space:pre-wrap">{html.escape(chr(10).join(linhas[inicio:inicio + 60]))}</pre>')
     nc = "".join(f'<div class="nc"><b>Não coberto:</b> {html.escape(n["fluxo"])} — {html.escape(n["motivo"])}</div>'
                  for n in plan.get("nao_cobertos", []))
     if nc:
@@ -159,7 +187,7 @@ def build_report(run_dir: Path, framework: str) -> Path | None:
 <div class="meta">
   <div>Sistema: <b>{html.escape(scope_url)}</b></div>
   {f'<div>Objetivo: {html.escape(objetivo)}</div>' if objetivo else ''}
-  <div>Framework: <b>{FRAMEWORKS[framework]["nome"]}</b></div>
+  <div>Framework: <b>{nome_framework(framework)}</b></div>
   <div>Executado em {datetime.now().strftime("%d/%m/%Y às %H:%M")}, duração dos cenários: {total_t} s</div>
 </div>
 <section class="score">
@@ -172,6 +200,7 @@ def build_report(run_dir: Path, framework: str) -> Path | None:
 <h2>Cenários</h2>
 {''.join(cards)}
 {nc}
+{contrato}
 {extra}
 <footer>Gerado pelo Web Testaí a partir de plano.json. Pasta: {html.escape(str(run_dir))}</footer>
 </main></body></html>"""

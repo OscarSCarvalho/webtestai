@@ -1,0 +1,184 @@
+"""
+Validador do plano de API: o que a IA devolveu só vira teste se fizer sentido.
+
+Descarta o cenário (e explica em "nao_cobertos") quando:
+  - cita operação que não existe no OpenAPI;
+  - usa variável antes do guardar_como que a cria (ou variável da massa que não existe);
+  - não tem nenhuma verificação, ou verifica antes de qualquer requisição;
+  - usa POST/PUT/PATCH/DELETE num projeto que não é ambiente de teste;
+  - esquece parâmetro de caminho, corpo obrigatório, ou manda corpo que não é JSON.
+"""
+import json
+import re
+
+from modalidades.api.catalogo import ACOES, VERIFICACOES
+
+VAR_RE = re.compile(r"\$\{([A-Za-z_][A-Za-z0-9_]*)\}")
+NOME_VAR = re.compile(r"^[a-z_][a-z0-9_]*$")
+
+
+class Descartar(Exception):
+    pass
+
+
+def _texto(v) -> str:
+    if v is None:
+        return ""
+    if isinstance(v, (dict, list)):
+        return json.dumps(v, ensure_ascii=False)
+    if isinstance(v, bool):
+        return "true" if v else "false"
+    return str(v)
+
+
+def _norm_passo(p: dict) -> dict:
+    """Aceita pequenas variações da IA (dict em vez de lista, número em vez de texto)."""
+    out = {"acao": str(p.get("acao", "")).strip()}
+    if p.get("operacao"):
+        out["operacao"] = str(p["operacao"]).strip().upper()
+    params = p.get("parametros") or []
+    if isinstance(params, dict):
+        params = [{"nome": k, "valor": v} for k, v in params.items()]
+    params = [{"nome": str(x.get("nome", "")).strip(), "valor": _texto(x.get("valor"))}
+              for x in params if isinstance(x, dict) and str(x.get("nome", "")).strip()]
+    if params:
+        out["parametros"] = params
+    corpo = p.get("corpo")
+    if corpo not in (None, "", {}, []):
+        out["corpo"] = corpo if isinstance(corpo, str) else json.dumps(corpo, ensure_ascii=False)
+    for k in ("campo", "valor", "variavel"):
+        if p.get(k) not in (None, ""):
+            out[k] = _texto(p[k]).strip()
+    return out
+
+
+def _variaveis(texto: str) -> list:
+    return VAR_RE.findall(texto or "")
+
+
+def _checar_variaveis(texto: str, guardadas: set, massa: dict, onde: str):
+    for v in _variaveis(texto):
+        if v == v.upper():                                   # MAIÚSCULAS = massa de dados
+            if v.lower() not in massa:
+                raise Descartar(f"a variável ${{{v}}} não existe na massa de dados ({onde})")
+        elif v not in guardadas:                             # minúsculas = criada por guardar_como
+            raise Descartar(f"a variável ${{{v}}} é usada antes de ser guardada com guardar_como ({onde})")
+
+
+def _validar_cenario(c: dict, ops: dict, escopo: dict) -> dict:
+    massa = escopo.get("massa_de_dados") or {}
+    passos = [_norm_passo(p) for p in c.get("passos") or [] if isinstance(p, dict)]
+    guardadas, houve_requisicao, verificacoes, ultima = set(), False, 0, None
+    for i, p in enumerate(passos, start=1):
+        acao = p["acao"]
+        onde = f"passo {i}"
+        if acao not in ACOES:
+            raise Descartar(f"ação '{acao}' não existe ({onde})")
+
+        if acao == "requisitar":
+            uid = p.get("operacao", "")
+            op = ops.get(uid)
+            if op is None:
+                raise Descartar(f"a operação '{uid or '(vazia)'}' não existe no OpenAPI ({onde})")
+            if not op["seguro"] and not escopo.get("ambiente_de_teste"):
+                raise Descartar(f"{op['metodo']} {op['caminho']} altera dados e o projeto não está "
+                                "marcado como ambiente de teste")
+            conhecidos = {x["nome"] for x in op["parametros"]}
+            enviados = {x["nome"] for x in p.get("parametros", [])}
+            for x in p.get("parametros", []):
+                if x["nome"] not in conhecidos:
+                    raise Descartar(f"o parâmetro '{x['nome']}' não existe em {op['metodo']} {op['caminho']} ({onde})")
+                _checar_variaveis(x["valor"], guardadas, massa, onde)
+            faltando = [x["nome"] for x in op["parametros"] if x["em"] == "path" and x["nome"] not in enviados]
+            if faltando:
+                raise Descartar(f"falta o parâmetro de caminho {', '.join(faltando)} em {op['caminho']} ({onde})")
+            if "corpo" in p:
+                if not op["corpo"]:
+                    p.pop("corpo")                     # a operação não recebe corpo: só ignora
+                else:
+                    _checar_variaveis(p["corpo"], guardadas, massa, onde)
+                    try:
+                        json.loads(VAR_RE.sub("0", p["corpo"]))
+                    except ValueError:
+                        raise Descartar(f"o corpo não é um JSON válido ({onde})")
+            houve_requisicao, ultima = True, op
+            continue
+
+        if acao == "autenticar":
+            v = p.get("variavel", "").lstrip("${").rstrip("}")
+            if v not in guardadas:
+                raise Descartar(f"autenticar usa '{v or '(vazia)'}', que não foi guardada antes ({onde})")
+            p["variavel"] = v
+            continue
+
+        if not houve_requisicao:
+            raise Descartar(f"'{acao}' antes de qualquer requisição ({onde})")
+
+        if acao == "guardar_como":
+            v = p.get("variavel", "").lstrip("${").rstrip("}")
+            if not NOME_VAR.match(v):
+                raise Descartar(f"nome de variável inválido '{v}': use minúsculas, ex: id_criado ({onde})")
+            if not p.get("campo"):
+                raise Descartar(f"guardar_como sem o campo da resposta ({onde})")
+            p["variavel"] = v
+            guardadas.add(v)
+            continue
+
+        verificacoes += 1
+        if acao == "verificar_status":
+            if not re.fullmatch(r"[1-5]\d\d", p.get("valor", "")):
+                raise Descartar(f"verificar_status precisa de um código HTTP, ex: 200 ({onde})")
+        elif acao == "verificar_tempo":
+            if not p.get("valor", "").isdigit():
+                raise Descartar(f"verificar_tempo precisa do tempo máximo em ms ({onde})")
+        elif acao in ("verificar_campo", "verificar_header"):
+            if not p.get("campo"):
+                raise Descartar(f"{acao} sem o campo ({onde})")
+            _checar_variaveis(p.get("valor", ""), guardadas, massa, onde)
+        elif acao == "verificar_schema":
+            if not any(r.get("schema") for r in ultima["respostas"].values()):
+                raise Descartar(f"{ultima['metodo']} {ultima['caminho']} não tem schema de resposta no OpenAPI ({onde})")
+            p["operacao"] = ultima["uid"]
+    if not verificacoes or not any(p["acao"] in VERIFICACOES for p in passos):
+        raise Descartar("o cenário não tem nenhuma verificação")
+    return {"nome": str(c.get("nome") or "").strip() or "Cenário", "fluxo": str(c.get("fluxo") or ""),
+            "tags": [str(t) for t in c.get("tags") or []], "passos": passos}
+
+
+def validate_plan(plano: dict, api: dict, escopo: dict) -> dict:
+    ops = {o["uid"]: o for o in api["operacoes"]}
+    cenarios, nao = [], [dict(n) for n in plano.get("nao_cobertos") or [] if isinstance(n, dict)]
+    nomes = set()
+    for c in plano.get("cenarios") or []:
+        if not isinstance(c, dict):
+            continue
+        try:
+            ok = _validar_cenario(c, ops, escopo)
+        except Descartar as e:
+            nao.append({"fluxo": str(c.get("fluxo") or c.get("nome") or ""),
+                        "motivo": f"Cenário '{c.get('nome', '')}' descartado: {e}"})
+            continue
+        base, n = ok["nome"], 2
+        while ok["nome"].lower() in nomes:                    # nomes repetidos viram "Nome (2)"
+            ok["nome"] = f"{base} ({n})"
+            n += 1
+        nomes.add(ok["nome"].lower())
+        cenarios.append(ok)
+    maximo = int(escopo.get("max_cenarios") or 8)
+    for c in cenarios[maximo:]:
+        nao.append({"fluxo": c["fluxo"] or c["nome"], "motivo": f"Cenário '{c['nome']}' ficou de fora: limite de {maximo} cenários"})
+    return {"cenarios": cenarios[:maximo], "nao_cobertos": nao}
+
+
+def default_plan(api: dict) -> dict:
+    """Sem IA: smoke das consultas (GET sem parâmetro de caminho), conferindo status e schema."""
+    cenarios = []
+    for op in api["operacoes"]:
+        if op["metodo"] != "GET" or any(p["em"] == "path" or p["obrigatorio"] for p in op["parametros"]):
+            continue
+        ok = sorted(s for s in op["respostas"] if s.startswith("2")) or ["200"]
+        passos = [{"acao": "requisitar", "operacao": op["uid"]}, {"acao": "verificar_status", "valor": ok[0]}]
+        if (op["respostas"].get(ok[0]) or {}).get("schema"):
+            passos.append({"acao": "verificar_schema"})
+        cenarios.append({"nome": f"Consultar {op['caminho']}", "fluxo": "smoke", "tags": ["smoke"], "passos": passos})
+    return {"cenarios": cenarios, "nao_cobertos": []}

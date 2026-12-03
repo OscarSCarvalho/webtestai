@@ -1,0 +1,75 @@
+{
+  "openapi": "3.0.3",
+  "info": {"title": "Loja API", "version": "1.0"},
+  "servers": [{"url": "http://127.0.0.1:8770"}],
+  "components": {
+    "securitySchemes": {"bearer": {"type": "http", "scheme": "bearer"}},
+    "schemas": {
+      "Item": {
+        "type": "object",
+        "required": ["id", "nome", "preco"],
+        "properties": {"id": {"type": "integer"}, "nome": {"type": "string"}, "preco": {"type": "number"}}
+      },
+      "NovoItem": {
+        "type": "object",
+        "required": ["nome", "preco"],
+        "properties": {"nome": {"type": "string"}, "preco": {"type": "number"}}
+      },
+      "Erro": {"type": "object", "required": ["erro"], "properties": {"erro": {"type": "string"}}}
+    },
+    "responses": {
+      "NaoAutenticado": {"description": "Sem token válido",
+                         "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Erro"}}}},
+      "NaoEncontrado": {"description": "Item não existe",
+                        "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Erro"}}}}
+    }
+  },
+  "paths": {
+    "/saude": {
+      "get": {"operationId": "saude", "summary": "Situação da API", "tags": ["infra"],
+              "responses": {"200": {"description": "OK", "content": {"application/json": {"schema": {
+                "type": "object", "required": ["status"],
+                "properties": {"status": {"type": "string", "enum": ["ok"]}, "versao": {"type": "string"}}}}}}}}
+    },
+    "/login": {
+      "post": {"operationId": "login", "summary": "Entrar e receber o token", "tags": ["autenticacao"],
+               "requestBody": {"required": true, "content": {"application/json": {"schema": {
+                 "type": "object", "required": ["usuario", "senha"],
+                 "properties": {"usuario": {"type": "string"}, "senha": {"type": "string"}}}}}},
+               "responses": {
+                 "200": {"description": "Token", "content": {"application/json": {"schema": {
+                   "type": "object", "required": ["token"],
+                   "properties": {"token": {"type": "string"}, "expira_em": {"type": "integer"}}}}}},
+                 "401": {"$ref": "#/components/responses/NaoAutenticado"}}}
+    },
+    "/itens": {
+      "get": {"operationId": "listarItens", "summary": "Listar itens (filtro por nome)", "tags": ["itens"],
+              "parameters": [{"name": "nome", "in": "query", "required": false, "schema": {"type": "string"}}],
+              "responses": {"200": {"description": "Lista", "content": {"application/json": {"schema": {
+                "type": "array", "items": {"$ref": "#/components/schemas/Item"}}}}}}},
+      "post": {"operationId": "criarItem", "summary": "Criar item", "tags": ["itens"],
+               "security": [{"bearer": []}],
+               "requestBody": {"required": true, "content": {"application/json": {"schema": {"$ref": "#/components/schemas/NovoItem"}}}},
+               "responses": {
+                 "201": {"description": "Criado", "headers": {"Location": {"schema": {"type": "string"}}},
+                         "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Item"}}}},
+                 "401": {"$ref": "#/components/responses/NaoAutenticado"},
+                 "422": {"description": "Dados inválidos", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Erro"}}}}}}
+    },
+    "/itens/{id}": {
+      "parameters": [{"name": "id", "in": "path", "required": true, "schema": {"type": "integer"}}],
+      "get": {"operationId": "consultarItem", "summary": "Consultar item", "tags": ["itens"],
+              "responses": {"200": {"description": "Item", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Item"}}}},
+                            "404": {"$ref": "#/components/responses/NaoEncontrado"}}},
+      "put": {"operationId": "alterarItem", "summary": "Alterar item", "tags": ["itens"], "security": [{"bearer": []}],
+              "requestBody": {"required": true, "content": {"application/json": {"schema": {"$ref": "#/components/schemas/NovoItem"}}}},
+              "responses": {"200": {"description": "Item", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Item"}}}},
+                            "401": {"$ref": "#/components/responses/NaoAutenticado"},
+                            "404": {"$ref": "#/components/responses/NaoEncontrado"}}},
+      "delete": {"operationId": "apagarItem", "summary": "Apagar item", "tags": ["itens"], "security": [{"bearer": []}],
+                 "responses": {"204": {"description": "Apagado"},
+                               "401": {"$ref": "#/components/responses/NaoAutenticado"},
+                               "404": {"$ref": "#/components/responses/NaoEncontrado"}}}
+    }
+  }
+}

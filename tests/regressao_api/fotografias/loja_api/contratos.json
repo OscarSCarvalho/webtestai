@@ -1,0 +1,172 @@
+{
+ "OP1": {
+  "200": {
+   "type": "object",
+   "required": [
+    "status"
+   ],
+   "properties": {
+    "status": {
+     "type": "string",
+     "enum": [
+      "ok"
+     ]
+    },
+    "versao": {
+     "type": "string"
+    }
+   }
+  }
+ },
+ "OP2": {
+  "200": {
+   "type": "object",
+   "required": [
+    "token"
+   ],
+   "properties": {
+    "token": {
+     "type": "string"
+    },
+    "expira_em": {
+     "type": "integer"
+    }
+   }
+  },
+  "401": {
+   "type": "object",
+   "required": [
+    "erro"
+   ],
+   "properties": {
+    "erro": {
+     "type": "string"
+    }
+   }
+  }
+ },
+ "OP3": {
+  "200": {
+   "type": "array",
+   "items": {
+    "type": "object",
+    "required": [
+     "id",
+     "nome",
+     "preco"
+    ],
+    "properties": {
+     "id": {
+      "type": "integer"
+     },
+     "nome": {
+      "type": "string"
+     },
+     "preco": {
+      "type": "number"
+     }
+    }
+   }
+  }
+ },
+ "OP4": {
+  "201": {
+   "type": "object",
+   "required": [
+    "id",
+    "nome",
+    "preco"
+   ],
+   "properties": {
+    "id": {
+     "type": "integer"
+    },
+    "nome": {
+     "type": "string"
+    },
+    "preco": {
+     "type": "number"
+    }
+   }
+  },
+  "401": {
+   "type": "object",
+   "required": [
+    "erro"
+   ],
+   "properties": {
+    "erro": {
+     "type": "string"
+    }
+   }
+  },
+  "422": {
+   "type": "object",
+   "required": [
+    "erro"
+   ],
+   "properties": {
+    "erro": {
+     "type": "string"
+    }
+   }
+  }
+ },
+ "OP5": {
+  "200": {
+   "type": "object",
+   "required": [
+    "id",
+    "nome",
+    "preco"
+   ],
+   "properties": {
+    "id": {
+     "type": "integer"
+    },
+    "nome": {
+     "type": "string"
+    },
+    "preco": {
+     "type": "number"
+    }
+   }
+  },
+  "404": {
+   "type": "object",
+   "required": [
+    "erro"
+   ],
+   "properties": {
+    "erro": {
+     "type": "string"
+    }
+   }
+  }
+ },
+ "OP7": {
+  "204": null,
+  "401": {
+   "type": "object",
+   "required": [
+    "erro"
+   ],
+   "properties": {
+    "erro": {
+     "type": "string"
+    }
+   }
+  },
+  "404": {
+   "type": "object",
+   "required": [
+    "erro"
+   ],
+   "properties": {
+    "erro": {
+     "type": "string"
+    }
+   }
+  }
+ }
+}

@@ -74,11 +74,15 @@ def trabalhador_ativo() -> bool:
 # ── Lado da tela ─────────────────────────────────────────────────────────────
 
 def enfileirar(pasta: Path, framework: str, navegador: str = "chromium", visivel: bool = False,
-               pausa_ms: int = 0, cenarios: list | None = None, chave_ia: str = "") -> int:
+               pausa_ms: int = 0, cenarios: list | None = None, chave_ia: str = "", contrato: bool = False) -> int:
     """Põe o pedido na fila e garante que há um trabalhador rodando. Devolve o id da execução."""
+    from nucleo.orquestrador import modalidade_da_pasta
+    modalidade = modalidade_da_pasta(Path(pasta))
     pedido = {"pasta": str(pasta), "framework": framework, "navegador": navegador, "visivel": bool(visivel),
-              "pausa_ms": int(pausa_ms), "cenarios": list(cenarios or [])}
-    eid = armazenamento.criar_execucao(Path(pasta), framework, pedido, navegador=navegador)
+              "pausa_ms": int(pausa_ms), "cenarios": list(cenarios or []), "modalidade": modalidade,
+              "contrato": bool(contrato)}
+    eid = armazenamento.criar_execucao(Path(pasta), framework, pedido,
+                                       navegador=navegador if modalidade == "web" else "", modalidade=modalidade)
     garantir_trabalhador(chave_ia)
     return eid
 
@@ -159,21 +163,24 @@ def rodar(execucao: dict) -> str:
     """Executa um pedido da fila. Cada teste roda num processo-filho com o seu próprio grupo,
     para que Cancelar encerre o navegador junto. Devolve o status final."""
     import json
-    from modalidades.web.geradores import regenerate
-    from modalidades.web.motor import build_run
+    from nucleo.contratos import PedidoExecucao
+    from nucleo.orquestrador import MODALIDADES
     from nucleo.relatorio import build_report
     from nucleo.resultados import read_results
 
     pedido = json.loads(execucao["pedido"])
     pasta, fw = Path(pedido["pasta"]), pedido["framework"]
+    mod = MODALIDADES[pedido.get("modalidade") or execucao.get("modalidade") or "web"]
     for antigo in ("output.xml", "junit.xml", "relatorio.html", "execucao.log", "report.html", "log.html"):
         (pasta / antigo).unlink(missing_ok=True)                    # resultado anterior não conta
     shutil.rmtree(pasta / "screenshots", ignore_errors=True)
 
     try:
-        arquivo = regenerate(pasta, fw)
-        run = build_run(fw, arquivo, pasta, pedido["navegador"], pedido["visivel"],
-                        only=pedido["cenarios"] or None, slowmo=pedido["pausa_ms"])
+        arquivo = mod.regenerar(pasta, fw)
+        run = mod.motor.comando(PedidoExecucao(framework=fw, arquivo=arquivo, pasta=pasta,
+                                               navegador=pedido.get("navegador") or "chromium",
+                                               visivel=pedido.get("visivel", False), pausa_ms=pedido.get("pausa_ms", 0),
+                                               cenarios=pedido.get("cenarios") or None))
     except Exception as exc:
         _anotar_log(pasta, f"[Web Testaí] Não foi possível preparar o teste: {exc}\n")
         armazenamento.concluir(execucao["id"], "falhou", [])
@@ -189,9 +196,16 @@ def rodar(execucao: dict) -> str:
         proc = subprocess.Popen(cmd, cwd=str(cwd), env={**env, "COLUMNS": "160", "TERM": "dumb"},
                                 stdin=subprocess.DEVNULL, stdout=log, stderr=subprocess.STDOUT, **opcoes)
         codigo = proc.wait()
+    from nucleo.segredos import limpar_saidas, valores_do_ambiente
+    limpar_saidas(pasta, valores_do_ambiente(env))         # senha/token nunca ficam no log do teste
 
     if (armazenamento.obter(execucao["id"]) or {}).get("status") == "cancelada":
         return "cancelada"
+    if pedido.get("contrato") and mod.nome == "api":          # checagem extra (Schemathesis), opcional
+        from modalidades.api.motor import rodar_contrato
+        _anotar_log(pasta, "\n[Web Testaí] Checagem de contrato com Schemathesis...\n")
+        if rodar_contrato(pasta) is None:
+            _anotar_log(pasta, "[Web Testaí] Schemathesis não instalado: pip install schemathesis\n")
     try:
         build_report(pasta, fw)
     except Exception as exc:

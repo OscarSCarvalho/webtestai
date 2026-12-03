@@ -1,0 +1,218 @@
+{
+  "cenarios": [
+    {
+      "nome": "Saude Da API",
+      "fluxo": "API responde",
+      "tags": [
+        "smoke"
+      ],
+      "passos": [
+        {
+          "acao": "requisitar",
+          "operacao": "OP1"
+        },
+        {
+          "acao": "verificar_status",
+          "valor": "200"
+        },
+        {
+          "acao": "verificar_campo",
+          "campo": "status",
+          "valor": "ok"
+        },
+        {
+          "acao": "verificar_schema",
+          "operacao": "OP1"
+        },
+        {
+          "acao": "verificar_tempo",
+          "valor": "3000"
+        }
+      ]
+    },
+    {
+      "nome": "Criar Consultar E Apagar Item",
+      "fluxo": "Criar, consultar e apagar item",
+      "tags": [
+        "funcional"
+      ],
+      "passos": [
+        {
+          "acao": "requisitar",
+          "operacao": "OP2",
+          "corpo": "{\"usuario\": \"oscar\", \"senha\": \"secret\"}"
+        },
+        {
+          "acao": "verificar_status",
+          "valor": "200"
+        },
+        {
+          "acao": "guardar_como",
+          "campo": "token",
+          "variavel": "token"
+        },
+        {
+          "acao": "autenticar",
+          "variavel": "token"
+        },
+        {
+          "acao": "requisitar",
+          "operacao": "OP4",
+          "corpo": "{\"nome\": \"${NOME}\", \"preco\": 10.5}"
+        },
+        {
+          "acao": "verificar_status",
+          "valor": "201"
+        },
+        {
+          "acao": "verificar_schema",
+          "operacao": "OP4"
+        },
+        {
+          "acao": "verificar_header",
+          "campo": "Location",
+          "valor": "/itens/"
+        },
+        {
+          "acao": "guardar_como",
+          "campo": "id",
+          "variavel": "id_item"
+        },
+        {
+          "acao": "requisitar",
+          "operacao": "OP5",
+          "parametros": [
+            {
+              "nome": "id",
+              "valor": "${id_item}"
+            }
+          ]
+        },
+        {
+          "acao": "verificar_status",
+          "valor": "200"
+        },
+        {
+          "acao": "verificar_campo",
+          "campo": "nome",
+          "valor": "${NOME}"
+        },
+        {
+          "acao": "verificar_campo",
+          "campo": "id",
+          "valor": "${id_item}"
+        },
+        {
+          "acao": "requisitar",
+          "operacao": "OP7",
+          "parametros": [
+            {
+              "nome": "id",
+              "valor": "${id_item}"
+            }
+          ]
+        },
+        {
+          "acao": "verificar_status",
+          "valor": "204"
+        },
+        {
+          "acao": "requisitar",
+          "operacao": "OP5",
+          "parametros": [
+            {
+              "nome": "id",
+              "valor": "${id_item}"
+            }
+          ]
+        },
+        {
+          "acao": "verificar_status",
+          "valor": "404"
+        }
+      ]
+    },
+    {
+      "nome": "Login Invalido",
+      "fluxo": "Login inválido",
+      "tags": [
+        "negativo"
+      ],
+      "passos": [
+        {
+          "acao": "requisitar",
+          "operacao": "OP2",
+          "corpo": "{\"usuario\": \"oscar\", \"senha\": \"errada\"}"
+        },
+        {
+          "acao": "verificar_status",
+          "valor": "401"
+        },
+        {
+          "acao": "verificar_campo",
+          "campo": "erro"
+        }
+      ]
+    },
+    {
+      "nome": "Criar Sem Autenticacao",
+      "fluxo": "Criar sem autenticação",
+      "tags": [
+        "seguranca",
+        "negativo"
+      ],
+      "passos": [
+        {
+          "acao": "requisitar",
+          "operacao": "OP4",
+          "corpo": "{\"nome\": \"x\", \"preco\": 1}"
+        },
+        {
+          "acao": "verificar_status",
+          "valor": "401"
+        }
+      ]
+    },
+    {
+      "nome": "Buscar Item Por Nome",
+      "fluxo": "Buscar item por nome",
+      "tags": [
+        "funcional"
+      ],
+      "passos": [
+        {
+          "acao": "requisitar",
+          "operacao": "OP3",
+          "parametros": [
+            {
+              "nome": "nome",
+              "valor": "${NOME}"
+            }
+          ]
+        },
+        {
+          "acao": "verificar_status",
+          "valor": "200"
+        },
+        {
+          "acao": "verificar_schema",
+          "operacao": "OP3"
+        }
+      ]
+    }
+  ],
+  "nao_cobertos": [
+    {
+      "fluxo": "cancelar pedido",
+      "motivo": "Cenário 'Operacao Inventada' descartado: a operação 'OP99' não existe no OpenAPI (passo 1)"
+    },
+    {
+      "fluxo": "consultar",
+      "motivo": "Cenário 'Variavel Antes De Guardar' descartado: a variável ${id_nao_existe} é usada antes de ser guardada com guardar_como (passo 1)"
+    },
+    {
+      "fluxo": "listar",
+      "motivo": "Cenário 'Sem Verificacao' descartado: o cenário não tem nenhuma verificação"
+    }
+  ]
+}

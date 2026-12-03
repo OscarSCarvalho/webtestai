@@ -1,0 +1,53 @@
+{
+  "cenarios": [
+    {
+      "nome": "Criar Item Com Token Do Escopo",
+      "fluxo": "Criar item",
+      "tags": [
+        "funcional"
+      ],
+      "passos": [
+        {
+          "acao": "requisitar",
+          "operacao": "OP4",
+          "corpo": "{\"nome\": \"Caneta\", \"preco\": 2}"
+        },
+        {
+          "acao": "verificar_status",
+          "valor": "201"
+        },
+        {
+          "acao": "guardar_como",
+          "campo": "id",
+          "variavel": "id"
+        },
+        {
+          "acao": "requisitar",
+          "operacao": "OP6",
+          "parametros": [
+            {
+              "nome": "id",
+              "valor": "${id}"
+            }
+          ],
+          "corpo": "{\"nome\": \"Caneta Azul\", \"preco\": \"${id}\"}"
+        },
+        {
+          "acao": "verificar_status",
+          "valor": "200"
+        },
+        {
+          "acao": "verificar_campo",
+          "campo": "nome",
+          "valor": "Caneta Azul"
+        },
+        {
+          "acao": "verificar_campo",
+          "campo": "preco",
+          "valor": "${id}"
+        }
+      ]
+    }
+  ],
+  "nao_cobertos": []
+}

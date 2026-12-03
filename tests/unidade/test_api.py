@@ -1,0 +1,155 @@
+"""Fase 3 (API): mapeador do OpenAPI/Swagger, validador, filtro para a IA e apoio dos testes gerados."""
+import json
+from types import SimpleNamespace
+from datetime import timedelta
+
+import pytest
+
+from modalidades.api import catalogo, mapeador, validador
+
+SWAGGER2 = {
+    "swagger": "2.0", "info": {"title": "Pet", "version": "1"}, "host": "api.pet.com", "basePath": "/v2",
+    "schemes": ["https"],
+    "definitions": {"Pet": {"type": "object", "required": ["nome"],
+                            "properties": {"id": {"type": "integer"}, "nome": {"type": "string"},
+                                           "dono": {"type": "string", "x-nullable": True},
+                                           "filhotes": {"type": "array", "items": {"$ref": "#/definitions/Pet"}}}}},
+    "paths": {
+        "/pets": {"post": {"operationId": "criar", "parameters": [
+            {"in": "body", "name": "body", "required": True, "schema": {"$ref": "#/definitions/Pet"}}],
+            "responses": {"201": {"description": "ok", "schema": {"$ref": "#/definitions/Pet"}}}}},
+        "/pets/{petId}": {"get": {"summary": "Ver pet", "parameters": [
+            {"in": "path", "name": "petId", "type": "integer", "required": True},
+            {"in": "header", "name": "X-Canal", "type": "string"}],
+            "responses": {"200": {"description": "ok", "schema": {"$ref": "#/definitions/Pet"}}, "404": {"description": "não"}}}},
+    },
+}
+
+
+@pytest.fixture
+def swagger(tmp_path):
+    arq = tmp_path / "swagger.json"
+    arq.write_text(json.dumps(SWAGGER2), encoding="utf-8")
+    return mapeador.mapear(str(arq))
+
+
+def test_swagger2_vira_o_formato_comum(swagger):
+    assert swagger["formato"] == "Swagger 2.0"
+    assert swagger["base_url"] == "https://api.pet.com/v2"
+    criar, ver = swagger["operacoes"]
+    assert (criar["uid"], criar["metodo"], criar["seguro"]) == ("OP1", "POST", False)
+    assert criar["corpo"]["obrigatorio"] and criar["corpo"]["schema"]["required"] == ["nome"]
+    assert [(p["nome"], p["em"], p["obrigatorio"]) for p in ver["parametros"]] == \
+        [("petId", "path", True), ("X-Canal", "header", False)]
+    pet = ver["respostas"]["200"]["schema"]
+    assert pet["properties"]["dono"]["type"] == ["string", "null"]          # x-nullable vira JSON Schema
+    assert pet["properties"]["filhotes"]["items"] == {"type": "object"}            # referência circular
+
+
+def test_arquivo_que_nao_e_openapi(tmp_path):
+    arq = tmp_path / "x.yaml"
+    arq.write_text("nome: qualquer coisa\n", encoding="utf-8")
+    with pytest.raises(ValueError, match="OpenAPI"):
+        mapeador.mapear(str(arq))
+
+
+def test_resumo_do_schema_para_a_ia(swagger):
+    texto = catalogo.op_para_ia(swagger["operacoes"][0])["corpo"]
+    assert texto.startswith("obrigatório {") and "nome*: string" in texto
+
+
+ESCOPO = {"ambiente_de_teste": False, "max_cenarios": 8, "massa_de_dados": {"nome": "Oscar"}}
+
+
+def _plano(*passos):
+    return {"cenarios": [{"nome": "C", "fluxo": "f", "tags": [], "passos": list(passos)}], "nao_cobertos": []}
+
+
+def test_sem_ambiente_de_teste_bloqueia_post(swagger):
+    p = _plano({"acao": "requisitar", "operacao": "OP1", "corpo": '{"nome": "Rex"}'},
+               {"acao": "verificar_status", "valor": "201"})
+    out = validador.validate_plan(p, swagger, ESCOPO)
+    assert out["cenarios"] == [] and "ambiente de teste" in out["nao_cobertos"][0]["motivo"]
+    assert validador.validate_plan(p, swagger, {**ESCOPO, "ambiente_de_teste": True})["cenarios"]
+
+
+@pytest.mark.parametrize("passos, motivo", [
+    ([{"acao": "requisitar", "operacao": "OP2"}, {"acao": "verificar_status", "valor": "200"}],
+     "falta o parâmetro de caminho petId"),
+    ([{"acao": "requisitar", "operacao": "OP2", "parametros": [{"nome": "petId", "valor": "1"}, {"nome": "x", "valor": "2"}]},
+      {"acao": "verificar_status", "valor": "200"}], "o parâmetro 'x' não existe"),
+    ([{"acao": "verificar_status", "valor": "200"}], "antes de qualquer requisição"),
+    ([{"acao": "requisitar", "operacao": "OP2", "parametros": [{"nome": "petId", "valor": "${CPF}"}]},
+      {"acao": "verificar_status", "valor": "200"}], "não existe na massa"),
+    ([{"acao": "requisitar", "operacao": "OP2", "parametros": [{"nome": "petId", "valor": "1"}]},
+      {"acao": "verificar_status", "valor": "ok"}], "código HTTP"),
+    ([{"acao": "requisitar", "operacao": "OP2", "parametros": [{"nome": "petId", "valor": "1"}]},
+      {"acao": "autenticar", "variavel": "token"}, {"acao": "verificar_status", "valor": "200"}], "não foi guardada"),
+])
+def test_validador_descarta_e_explica(swagger, passos, motivo):
+    out = validador.validate_plan(_plano(*passos), swagger, ESCOPO)
+    assert out["cenarios"] == []
+    assert motivo in out["nao_cobertos"][0]["motivo"]
+
+
+def test_corpo_que_nao_e_json(swagger):
+    out = validador.validate_plan(_plano({"acao": "requisitar", "operacao": "OP1", "corpo": "{nome: Rex"},
+                                         {"acao": "verificar_status", "valor": "201"}),
+                                  swagger, {**ESCOPO, "ambiente_de_teste": True})
+    assert "não é um JSON válido" in out["nao_cobertos"][0]["motivo"]
+
+
+def test_plano_sem_ia_so_consulta(swagger):
+    assert validador.default_plan(swagger)["cenarios"] == []          # o único GET exige petId
+    from regressao_api.cenarios import OPENAPI
+    smoke = validador.default_plan(mapeador.mapear(OPENAPI))
+    assert [c["nome"] for c in smoke["cenarios"]] == ["Consultar /saude", "Consultar /itens"]
+
+
+def test_api_grande_manda_so_operacoes_dos_fluxos():
+    ops = [{"uid": f"OP{i}", "caminho": f"/recurso{i}", "resumo": "", "operation_id": "", "tags": []}
+           for i in range(100)]
+    ops[73]["resumo"] = "Cancelar pedido"
+    escolhidas = catalogo.operacoes_para_ia(ops, {"objetivo": "x", "fluxos": ["cancelar pedido"]})
+    assert len(escolhidas) == catalogo.MAX_OPERACOES_IA and ops[73] in escolhidas
+
+
+# ── apoio_api.py (vai junto com os testes gerados) ───────────────────────────
+def _resp(status=200, corpo=None, cabecalhos=None, ms=10):
+    return SimpleNamespace(status_code=status, json=lambda: corpo, text=json.dumps(corpo),
+                           headers=cabecalhos or {}, elapsed=timedelta(milliseconds=ms))
+
+
+def test_apoio_troca_variaveis_mantendo_o_tipo():
+    from modalidades.api import apoio_api as a
+    corpo = a.json_preenchido('{"id": "${id}", "nome": "Sr. ${NOME}", "lista": ["${id}"]}', {"NOME": "Oscar"}, {"id": 7})
+    assert corpo == {"id": 7, "nome": "Sr. Oscar", "lista": [7]}
+    assert a.caminho("/busca/${q}", {"q": "a b/c"}) == "/busca/a%20b%2Fc"
+    with pytest.raises(AssertionError, match="sem valor"):
+        a.preencher("${nada}", {})
+
+
+def test_apoio_verificacoes():
+    from modalidades.api import apoio_api as a
+    r = _resp(201, {"dados": {"itens": [{"id": 5, "ativo": True}]}}, {"Location": "/itens/5"}, ms=50)
+    assert a.campo(r, "dados.itens[0].id") == 5
+    a.verificar_campo(r, "dados.itens[0].ativo", "true")
+    a.verificar_campo(r, "dados.itens[0].id")                     # só existe
+    a.verificar_header(r, "Location", "/itens/")
+    a.verificar_status(r, "201")
+    with pytest.raises(AssertionError, match="esperado 200"):
+        a.verificar_status(r, 200)
+    with pytest.raises(AssertionError, match="não existe"):
+        a.campo(r, "dados.nada")
+    with pytest.raises(AssertionError, match="máximo 20 ms"):
+        a.verificar_tempo(r, 20)
+
+
+def test_segredo_sai_das_saidas_do_teste(tmp_path):
+    from nucleo.segredos import limpar_saidas, valores_do_ambiente
+    (tmp_path / "execucao.log").write_text("Authorization: Bearer abc123xyz\n", encoding="utf-8")
+    (tmp_path / "junit.xml").write_text('<x m="senha &amp; abc123xyz"/>', encoding="utf-8")
+    valores = valores_do_ambiente({"WEBTESTAI_API_SEGREDO": "abc123xyz", "PATH": "/bin"})
+    assert valores == ["abc123xyz"]
+    assert limpar_saidas(tmp_path, valores)
+    assert "abc123xyz" not in (tmp_path / "execucao.log").read_text() + (tmp_path / "junit.xml").read_text()
