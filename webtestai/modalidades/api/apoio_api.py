@@ -6,7 +6,9 @@ usam as mesmas funções, para os dois frameworks darem as mesmas mensagens de e
 contratos.json (na mesma pasta) tem o schema de resposta de cada operação, tirado do OpenAPI.
 """
 import json
+import random
 import re
+from datetime import date
 from pathlib import Path
 from urllib.parse import quote
 
@@ -15,12 +17,16 @@ __all__ = ["preencher", "caminho", "json_preenchido", "campo", "verificar_status
 
 VAR = re.compile(r"\$\{([A-Za-z_][A-Za-z0-9_]*)\}")
 _CONTRATOS = None
+# Variáveis prontas: ${UNICO} muda a cada execução (para e-mail, CPF, login que não podem repetir)
+PRONTAS = {"UNICO": f"{random.randint(0, 99999999):08d}", "HOJE": date.today().isoformat()}
 
 
 def _valor(nome, fontes):
     for f in fontes:
         if f is not None and nome in f:
             return f[nome]
+    if nome in PRONTAS:
+        return PRONTAS[nome]
     raise AssertionError(f"Variável ${{{nome}}} sem valor")
 
 

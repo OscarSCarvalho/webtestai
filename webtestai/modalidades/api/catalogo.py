@@ -55,6 +55,10 @@ REGRAS:
    invente valores parecidos.
    Variáveis em MAIÚSCULAS são da massa; em minúsculas são as criadas por "guardar_como".
    Uma variável só pode ser usada DEPOIS do "guardar_como" que a cria, no mesmo cenário.
+   Variáveis prontas: ${UNICO} (8 dígitos que mudam a cada execução) e ${HOJE} (data AAAA-MM-DD).
+   Campo que a API não deixa repetir (e-mail, CPF, login, código): use ${UNICO} dentro do valor
+   (ex: "email=teste${UNICO}@exemplo.com"), senão a 2ª execução dá "já cadastrado".
+   Lista ou objeto num campo do corpo: escreva o JSON no valor (ex: itens=[{"sku": "A1", "qtd": 2}]).
 10. Se a API exigir login por operação (ex: POST /login devolve um token), TODO cenário que precisa
    de autenticação começa com o próprio login, nesta ordem exata (cenários não compartilham token):
      {"acao": "requisitar", "operacao": "<uid do login>", "corpo": "{...credenciais...}"}
@@ -184,6 +188,7 @@ def conteudo_ia(api: dict, escopo: dict) -> str:
         },
         # Só o NOME e o FORMATO de cada dado, nunca o valor (igual à Web)
         "massa_de_dados": massa_para_ia(escopo["massa_de_dados"]),
+        "variaveis_prontas": {"${UNICO}": "8 dígitos, muda a cada execução", "${HOJE}": "data de hoje, AAAA-MM-DD"},
         "acoes_permitidas": ACOES,
         "api": {"titulo": api["titulo"], "formato": api["formato"]},
         "operacoes": [op_para_ia(o) for o in ops],

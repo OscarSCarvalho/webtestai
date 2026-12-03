@@ -89,6 +89,7 @@ def segredo_api(escopo: dict) -> str:
 
 
 OCULTO = "******"
+AUTH_RE = re.compile(r"\b(Basic|Bearer)\s+(?!\*)[A-Za-z0-9._~+/=-]{6,}")
 SAIDAS = ("output.xml", "junit.xml", "execucao.log", "schemathesis.log")
 
 
@@ -103,15 +104,14 @@ def limpar_saidas(pasta: Path, valores: list) -> bool:
     digitado e os cabeçalhos enviados; o log.html e o report.html são refeitos a partir do
     output.xml já limpo. Devolve True se algo foi trocado."""
     valores = [v for v in valores if v]
-    if not valores:
-        return False
     pasta, mudou_xml, mudou = Path(pasta), False, False
     for nome in SAIDAS:
         arq = pasta / nome
         if not arq.exists():
             continue
         texto = arq.read_text(encoding="utf-8", errors="replace")
-        novo = texto
+        # Cabeçalhos de autenticação no log (Basic = usuário:senha só codificado; Bearer = token do login)
+        novo = AUTH_RE.sub(lambda m: f"{m.group(1)} {OCULTO}", texto)
         for v in valores:
             from html import escape
             for forma in {v, escape(v, quote=False), escape(v)}:

@@ -13,6 +13,7 @@ import re
 
 from modalidades.api.catalogo import ACOES, VERIFICACOES
 
+PRONTAS = ("UNICO", "HOJE")                    # variáveis prontas (apoio_api.PRONTAS)
 VAR_RE = re.compile(r"\$\{([A-Za-z_][A-Za-z0-9_]*)\}")
 NOME_VAR = re.compile(r"^[a-z_][a-z0-9_]*$")
 
@@ -82,7 +83,7 @@ def _variaveis(texto: str) -> list:
 def _checar_variaveis(texto: str, guardadas: set, massa: dict, onde: str):
     for v in _variaveis(texto):
         if v == v.upper():                                   # MAIÚSCULAS = massa de dados
-            if v.lower() not in massa:
+            if v.lower() not in massa and v not in PRONTAS:
                 raise Descartar(f"a variável ${{{v}}} não existe na massa de dados ({onde})")
         elif v not in guardadas:                             # minúsculas = criada por guardar_como
             raise Descartar(f"a variável ${{{v}}} é usada antes de ser guardada com guardar_como ({onde})")
