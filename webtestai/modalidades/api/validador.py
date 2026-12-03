@@ -31,12 +31,26 @@ def _texto(v) -> str:
     return str(v)
 
 
+def _pares(texto: str) -> list:
+    """'usuario=oscar; senha=secret' -> [("usuario", "oscar"), ("senha", "secret")]. Aceita ; ou quebra de linha."""
+    import re as _re
+    out = []
+    for parte in _re.split(r";|\n", str(texto or "")):
+        if "=" in parte:
+            k, v = parte.split("=", 1)
+            if k.strip():
+                out.append((k.strip(), v.strip()))
+    return out
+
+
 def _norm_passo(p: dict) -> dict:
     """Aceita pequenas variações da IA (dict em vez de lista, número em vez de texto)."""
     out = {"acao": str(p.get("acao", "")).strip()}
     if p.get("operacao"):
         out["operacao"] = str(p["operacao"]).strip().upper()
     params = p.get("parametros") or []
+    if isinstance(params, str):
+        params = [{"nome": k, "valor": v} for k, v in _pares(params)]
     if isinstance(params, dict):
         params = [{"nome": k, "valor": v} for k, v in params.items()]
     params = [{"nome": str(x.get("nome", "")).strip(), "valor": _texto(x.get("valor"))}
@@ -47,6 +61,8 @@ def _norm_passo(p: dict) -> dict:
     if corpo not in (None, "", {}, []):
         out["corpo"] = corpo if isinstance(corpo, str) else json.dumps(corpo, ensure_ascii=False)
     campos = p.get("corpo_campos") or []
+    if isinstance(campos, str):
+        campos = [{"campo": k, "valor": v} for k, v in _pares(campos)]
     if isinstance(campos, dict):
         campos = [{"campo": k, "valor": v} for k, v in campos.items()]
     campos = [{"campo": str(x.get("campo", "")).strip(), "valor": _texto(x.get("valor"))}

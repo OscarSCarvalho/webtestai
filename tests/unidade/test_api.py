@@ -207,3 +207,22 @@ def test_corpo_por_campos_vira_json_com_os_tipos_do_schema():
         [{"campo": "qtd", "valor": "3"}, {"campo": "ativo", "valor": "true"}, {"campo": "end.cep", "valor": "01001"},
          {"campo": "qtd_texto", "valor": "abc"}], schema)) == \
         {"qtd": 3, "ativo": True, "end": {"cep": "01001"}, "qtd_texto": "abc"}
+
+
+def test_parametros_e_corpo_em_texto_como_o_gemini_manda():
+    """Visto no plano_ia.json real: o Gemini não preenche listas aninhadas; em texto 'a=b; c=d' preenche."""
+    from regressao_api.cenarios import OPENAPI
+    api = mapeador.mapear(OPENAPI)
+    p = _plano({"acao": "requisitar", "operacao": "OP2", "corpo_campos": "usuario=oscar; senha=secret", "variavel": "token"},
+               {"acao": "verificar_status", "valor": "200"},
+               {"acao": "guardar_como", "campo": "token", "variavel": "token"},
+               {"acao": "autenticar", "variavel": "token"},
+               {"acao": "requisitar", "operacao": "OP4", "corpo_campos": "nome=${NOME}\npreco=10.5"},
+               {"acao": "verificar_status", "valor": "201"},
+               {"acao": "guardar_como", "campo": "id", "variavel": "id_item"},
+               {"acao": "requisitar", "operacao": "OP5", "parametros": "id=${id_item}"},
+               {"acao": "verificar_status", "valor": "200"})
+    passos = validador.validate_plan(p, api, {**ESCOPO, "ambiente_de_teste": True})["cenarios"][0]["passos"]
+    assert json.loads(passos[0]["corpo"]) == {"usuario": "oscar", "senha": "secret"} and "variavel" not in passos[0]
+    assert json.loads(passos[4]["corpo"]) == {"nome": "${NOME}", "preco": 10.5}
+    assert passos[7]["parametros"] == [{"nome": "id", "valor": "${id_item}"}]
