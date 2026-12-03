@@ -1,6 +1,6 @@
 # 🤖 Web Testaí
 
-**Automação de testes web com IA.** Você descreve em português o que quer testar. O Web Testaí abre o sistema no navegador, mapeia os elementos de cada tela, pede ao Google Gemini um plano de cenários dentro do que você pediu e gera os testes prontos em **Robot Framework**, **Playwright** ou **Cypress**. Depois roda, mostra o resultado e gera um relatório.
+**Automação de testes com IA, para sites e APIs REST.** Você descreve em português o que quer testar. Num site, o Web Testaí abre o sistema no navegador, mapeia os elementos de cada tela, pede ao Google Gemini um plano de cenários dentro do que você pediu e gera os testes prontos em **Robot Framework**, **Playwright** ou **Cypress**. Numa API, ele lê o OpenAPI (Swagger) e gera os testes em **Robot Framework** ou **pytest** ([seção 8](#8-testes-de-api-rest)). Depois roda, mostra o resultado e gera um relatório.
 
 ![Interface do Web Testaí: formulário do escopo](docs/img/interface-escopo.png)
 
@@ -17,16 +17,17 @@
 5. [Escrevendo o escopo](#5-escrevendo-o-escopo)
 6. [Linha de comando](#6-linha-de-comando)
 7. [Frameworks gerados](#7-frameworks-gerados)
-8. [Saídas e relatório](#8-saídas-e-relatório)
-9. [Como funciona por dentro](#9-como-funciona-por-dentro)
-10. [Mapeamento de elementos](#10-mapeamento-de-elementos)
-11. [Configurações (`.env`)](#11-configurações-env)
-12. [Estrutura do repositório](#12-estrutura-do-repositório)
-13. [Solução de problemas](#13-solução-de-problemas)
-14. [Sites validados](#14-sites-validados)
-15. [Limitações conhecidas](#15-limitações-conhecidas)
-16. [Histórico de evolução](#16-histórico-de-evolução)
-17. [Tecnologias](#17-tecnologias)
+8. [Testes de API REST](#8-testes-de-api-rest)
+9. [Saídas e relatório](#9-saídas-e-relatório)
+10. [Como funciona por dentro](#10-como-funciona-por-dentro)
+11. [Mapeamento de elementos](#11-mapeamento-de-elementos)
+12. [Configurações (`.env`)](#12-configurações-env)
+13. [Estrutura do repositório](#13-estrutura-do-repositório)
+14. [Solução de problemas](#14-solução-de-problemas)
+15. [Sites validados](#15-sites-validados)
+16. [Limitações conhecidas](#16-limitações-conhecidas)
+17. [Histórico de evolução](#17-histórico-de-evolução)
+18. [Tecnologias](#18-tecnologias)
 
 ---
 
@@ -45,7 +46,8 @@
 - **Mapeamento robusto:** seletor único testado no navegador, rótulos ligados aos campos, submenus, abas, combos customizados (select2, multiselect), iframes e alertas.
 - **Anúncios bloqueados** no mapeamento e na execução.
 - **Relatório próprio** (`relatorio.html`) no mesmo formato para os três frameworks.
-- **Interface web** com tema claro e escuro.
+- **Testes de API REST** a partir do OpenAPI 3.x ou Swagger 2.0, com encadeamento de chamadas (criar → consultar → apagar) e trava para não alterar dados fora de um ambiente de teste.
+- **Interface web** com tema claro e escuro, histórico de execuções e testes rodando em segundo plano.
 
 ---
 
@@ -103,7 +105,7 @@ rfbrowser init                  # usado pelo Robot Framework (Browser Library)
 
 **4. Configurar a chave do Gemini**
 
-Crie a chave em [aistudio.google.com/app/apikey](https://aistudio.google.com/app/apikey), copie `webtestai/config/.env.example` para `webtestai/config/.env` e preencha `GEMINI_API_KEY`. As demais opções estão na [seção 11](#11-configurações-env).
+Crie a chave em [aistudio.google.com/app/apikey](https://aistudio.google.com/app/apikey), copie `webtestai/config/.env.example` para `webtestai/config/.env` e preencha `GEMINI_API_KEY`. As demais opções estão na [seção 12](#12-configurações-env).
 
 **5. (Opcional) Instalar o Cypress**
 
@@ -331,7 +333,51 @@ Como cada framework trata os casos especiais:
 
 ---
 
-## 8. Saídas e relatório
+## 8. Testes de API REST
+
+Escolha **API REST** no topo do formulário (passo 1). O fluxo é o mesmo da Web: você descreve o que testar, a IA planeja, você revisa e a ferramenta roda.
+
+| Campo | O que pôr |
+|-------|-----------|
+| **URL base da API** | Onde a API responde (ex: `https://api.minhaempresa.com/v1`). Os caminhos do OpenAPI entram depois dela |
+| **OpenAPI / Swagger** | URL do arquivo ou envie o arquivo (`.json` ou `.yaml`). Aceita OpenAPI 3.x e Swagger 2.0 |
+| **Objetivo e fluxos** | Como na Web, um fluxo por linha, com o resultado esperado (ex: *Criar pedido sem cliente devolve 422*) |
+| **É ambiente de teste** | Marcado, a IA pode usar POST, PUT, PATCH e DELETE. **Desmarcado, só consultas (GET)**: o validador descarta qualquer cenário que altere dados. Nunca marque numa API de produção |
+| **Autenticação** | Token Bearer, chave de API (cabeçalho ou endereço) ou usuário e senha. Vai para o cofre de senhas e é enviada em toda requisição. Se a API tem uma operação de login, deixe *Nenhuma* e descreva o login nos fluxos: a IA faz o login, guarda o token e o usa nas chamadas seguintes |
+
+Na barra lateral, os frameworks passam a ser **Robot** e **pytest**. O resto (histórico, fila, cancelar, relatório) funciona igual.
+
+**Como a IA planeja:** cada operação do OpenAPI vira um código (`OP1`, `OP2`...) e a IA só pode citar esses códigos. As ações do plano são:
+
+| Ação | O que faz |
+|------|-----------|
+| `requisitar` | Chama a operação, com os parâmetros (caminho, consulta, cabeçalho) e o corpo JSON |
+| `guardar_como` | Guarda um campo da resposta (ex: `id`) numa variável, para usar depois como `${id}` |
+| `autenticar` | Daí em diante, envia `Authorization: Bearer <variável>` (token de um login feito no próprio cenário) |
+| `verificar_status` | Código HTTP esperado |
+| `verificar_campo` | Valor de um campo da resposta (`dados.itens[0].id`); sem valor, confere só que existe |
+| `verificar_header` | Trecho de um cabeçalho da resposta |
+| `verificar_schema` | Confere a resposta contra o schema do OpenAPI para o status recebido |
+| `verificar_tempo` | Tempo máximo de resposta, em milissegundos |
+
+O validador descarta, explicando o motivo em *Não coberto*: operação que não existe, parâmetro inventado ou faltando, variável usada antes de ser guardada, corpo que não é JSON, cenário sem verificação e, fora de ambiente de teste, qualquer operação que altere dados. Em APIs grandes (mais de 60 operações), a IA recebe só as operações ligadas aos fluxos do escopo.
+
+**Testes gerados:**
+
+| Framework | Arquivos | Rodar por fora da ferramenta |
+|-----------|----------|------------------------------|
+| **Robot Framework** | `api.robot` (RequestsLibrary) + `apoio_api.py` + `contratos.json` | `robot api.robot` |
+| **pytest** | `test_api.py` (httpx) + `apoio_api.py` + `contratos.json` | `pytest test_api.py -v` |
+
+`apoio_api.py` tem as verificações (iguais nos dois frameworks) e `contratos.json` os schemas das respostas. Com autenticação no escopo, defina `WEBTESTAI_API_SEGREDO` antes de rodar por fora. Para apontar os testes para outro endereço sem gerar de novo, defina `WEBTESTAI_API_URL`.
+
+**Checagem extra de contrato (opcional, sem IA):** com o [Schemathesis](https://schemathesis.readthedocs.io/) instalado (`pip install schemathesis`), aparece em *Rodar os testes* a opção de também gerar muitas requisições automáticas a partir do OpenAPI e conferir as respostas (erros 500, status e formatos fora do contrato). Sem ambiente de teste, só GET. O resumo entra no `relatorio.html` e o log completo em `schemathesis.log`.
+
+**Exemplo pronto:** a pasta [`exemplos/api/`](exemplos/api/) tem escopos da *Loja API*, uma API de demonstração que vem com a ferramenta. Suba a API com `python tests/regressao_api/servidor_api.py` (fica em `http://127.0.0.1:8770`) e carregue `exemplos/api/loja_api.yaml` na interface.
+
+---
+
+## 9. Saídas e relatório
 
 Cada execução cria uma pasta em `webtestai/reports/` com o nome `dominio_AAAAMMDD_HHMMSS`:
 
@@ -349,6 +395,8 @@ reports/www_saucedemo_com_20261128_131500/
 └── report.html, log.html, output.xml   ← nativos do Robot (só Robot)
 ```
 
+Num teste de API, no lugar de `elements.json` e dos arquivos da Web ficam `operacoes.json` (operações lidas do OpenAPI), `openapi.json` (cópia do arquivo original), `api.robot` ou `test_api.py`, `apoio_api.py`, `contratos.json` e, com a checagem extra, `schemathesis.log`.
+
 ### relatorio.html
 
 ![Relatório HTML do Web Testaí](docs/img/relatorio.png)
@@ -361,7 +409,7 @@ Um único arquivo, que abre em qualquer navegador e pode ser enviado por e-mail:
 
 ---
 
-## 9. Como funciona por dentro
+## 10. Como funciona por dentro
 
 ```
 escopo ─┐
@@ -440,7 +488,7 @@ No início, a IA recebia só a URL e a ordem "gere no mínimo 5 cenários", escr
 
 ---
 
-## 10. Mapeamento de elementos
+## 11. Mapeamento de elementos
 
 O scraper executa JavaScript na página renderizada e captura só elementos **visíveis**, mais o conteúdo escondido que ele mesmo revela.
 
@@ -494,7 +542,7 @@ Seletores por texto usam o **texto visível exato** (`:text-is`), e não o nome 
 
 ---
 
-## 11. Configurações (`.env`)
+## 12. Configurações (`.env`)
 
 Arquivo `webtestai/config/.env` (modelo em `.env.example`):
 
@@ -517,7 +565,7 @@ O limite de tokens (`AI_MAX_TOKENS`) fica em `config/settings.py`.
 
 ---
 
-## 12. Estrutura do repositório
+## 13. Estrutura do repositório
 
 ```
 webtestai/                         ← raiz do repositório
@@ -527,11 +575,12 @@ webtestai/                         ← raiz do repositório
 ├── run_interactive.py             ← menu no terminal
 ├── .streamlit/config.toml         ← opções da interface
 ├── docs/img/                      ← prints usados no README
-├── exemplos/                      ← escopos prontos dos sites validados
+├── exemplos/                      ← escopos prontos dos sites validados (api/: escopos de API)
 ├── pytest.ini                     ← configuração da suíte de testes da ferramenta
 ├── tests/                         ← testes da própria ferramenta (python -m pytest tests)
 │   ├── unidade/                   ← validador, massa, seletores Cypress
-│   └── regressao_web/             ← sites locais, IA simulada, fotografias dos testes gerados
+│   ├── regressao_web/             ← sites locais, IA simulada, fotografias dos testes gerados
+│   └── regressao_api/             ← Loja API local (servidor_api.py), OpenAPI, fotografias dos testes de API
 │
 └── webtestai/                     ← código da ferramenta
     ├── README.md                  ← guia rápido para quem mexe no código
@@ -559,7 +608,9 @@ webtestai/                         ← raiz do repositório
     │   ├── planejador.py          ← monta o pedido; massa vai só como formato
     │   └── provedores/gemini.py   ← chamada ao Gemini
     ├── modalidades/
-    │   └── web/                   ← testes de navegador (API e Mobile entram aqui ao lado)
+    │   ├── web/                   ← testes de navegador
+    │   └── api/                   ← testes de API REST: mapeador (OpenAPI), catálogo, validador,
+    │                                 geradores (Robot e pytest), apoio_api.py e motor
     │       ├── modalidade.py      ← liga tudo ao contrato
     │       ├── mapeador.py        ← login, mapeamento, abas/combos, iframes, anúncios
     │       ├── catalogo.py        ← ações, regras da IA e schema do plano
@@ -576,7 +627,7 @@ webtestai/                         ← raiz do repositório
 
 ---
 
-## 13. Solução de problemas
+## 14. Solução de problemas
 
 ### Plano e IA
 
@@ -614,6 +665,16 @@ webtestai/                         ← raiz do repositório
 | **Cypress: botão Rodar não aparece** | Instale o Cypress (seção 3, passo 5) e reinicie a interface |
 | **Cypress: `WinError 193`** | Corrigido (a ferramenta chama o Node direto). Faça `git pull` |
 
+### API
+
+| Sintoma | Causa e solução |
+|---------|-----------------|
+| **"O arquivo não parece um OpenAPI"** | O endereço devolveu outra coisa (página HTML, erro). Abra a URL do OpenAPI no navegador e confira se é um JSON/YAML com `openapi:` ou `swagger:` |
+| **Todos os cenários de criar/alterar viram "Não coberto"** | O projeto não está marcado como ambiente de teste. Marque só se for uma API de teste |
+| **`No module named RequestsLibrary` / `httpx`** | `pip install -r webtestai/requirements.txt` de novo (entraram `robotframework-requests`, `httpx` e `jsonschema`) |
+| **401 em tudo** | Confira a autenticação no formulário ou descreva o login nos fluxos |
+| **Rodando por fora, 401** | Defina `WEBTESTAI_API_SEGREDO` com o token antes de rodar |
+
 ### Windows
 
 | Sintoma | Solução |
@@ -624,7 +685,7 @@ webtestai/                         ← raiz do repositório
 
 ---
 
-## 14. Sites validados
+## 15. Sites validados
 
 Os escopos usados nesses testes estão na pasta [`exemplos/`](exemplos/), prontos para carregar na interface (*Escopo salvo*) ou rodar com `python main.py --escopo exemplos/<arquivo>.yaml`.
 
@@ -635,13 +696,16 @@ Os escopos usados nesses testes estão na pasta [`exemplos/`](exemplos/), pronto
 | demo.automationtesting.in (componentes) | `automationtesting_componentes.yaml` | `<select>` longo, select2, multiselect sem texto, alertas, prompt, nova aba, iframe, tabela | 8 de 8 |
 | [OrangeHRM](https://opensource-demo.orangehrmlive.com/) | `orangehrm.yaml` | Login lento, menu lateral, cadastro no PIM (com e sem nome), busca no Admin, logout pelo menu do usuário | 8 de 8 em Robot, Playwright e Cypress |
 
+| Loja API (local, `tests/regressao_api/servidor_api.py`) | `api/loja_api.yaml`, `api/loja_api_token.yaml` | Saúde, login por token, criar → consultar → apagar, erros 401/404/422, schema do contrato, autenticação Bearer no escopo | Tudo passando em Robot e pytest |
+
 > A IA pode montar um plano um pouco diferente a cada execução. Se um cenário falhar, gere o plano de novo antes de investigar.
 
 ---
 
-## 15. Limitações conhecidas
+## 16. Limitações conhecidas
 
-- **Mobile:** ainda não há suporte a emulador ou dispositivo físico (só web).
+- **Mobile:** ainda não há suporte a emulador ou dispositivo físico (vem na próxima fase).
+- **API:** só REST com OpenAPI/Swagger (não há GraphQL nem gRPC); upload de arquivo (`multipart/form-data`) não é gerado.
 - **Cypress:** não controla várias abas (o teste de "nova aba" abre na mesma aba e volta); `pressionar` só aceita Enter, Escape, Backspace e setas.
 - **Iframes de outra origem:** no Cypress dependem de `chromeWebSecurity: false` (já configurado em `cypress_runner`).
 - **Variação da IA:** mesmo com temperatura baixa, dois planos do mesmo escopo podem ser um pouco diferentes. Revise o plano antes de rodar.
@@ -649,7 +713,7 @@ Os escopos usados nesses testes estão na pasta [`exemplos/`](exemplos/), pronto
 
 ---
 
-## 16. Histórico de evolução
+## 17. Histórico de evolução
 
 | Etapa | O que mudou |
 |-------|-------------|
@@ -665,18 +729,22 @@ Os escopos usados nesses testes estão na pasta [`exemplos/`](exemplos/), pronto
 | Relatórios | `relatorio.html` e `execucao.log` iguais para os três frameworks |
 | Massa pela interface | Tabela Campo/Valor no passo 1, salva em `config/massa.yaml` (fora do Git); a IA recebe só o formato dos dados, e variáveis podem ir dentro de textos (`Hello ${NOME}`) |
 | Velocidade ao rodar | Pausa entre ações com o navegador visível, nos três frameworks (`slowMo` no Robot e no Playwright, `--env SLOWMO` no Cypress) |
+| Fases 1 e 2 | Código reorganizado em núcleo e modalidades; histórico em SQLite, fila em segundo plano, senhas no cofre local, tokens da IA na tela |
+| API REST (Fase 3) | Testes de API a partir do OpenAPI/Swagger em Robot e pytest, com trava de ambiente de teste e checagem opcional com Schemathesis; senhas e tokens retirados também do `output.xml`/`log.html` do Robot |
 | OrangeHRM | Seletores por texto visível exato (`:text-is`), só elementos visíveis; menus dropdown (como o do usuário) mapeados ao clicar; login espera a tela de login sumir (até 20s) e o Robot insiste nas verificações por até 10s |
 
 ---
 
-## 17. Tecnologias
+## 18. Tecnologias
 
 | Tecnologia | Versão | Uso |
 |------------|--------|-----|
 | Python | 3.10+ | Linguagem principal |
 | Playwright | 1.44+ | Login, mapeamento e testes Playwright |
 | Robot Framework + Browser Library | 7.0+ / 18.0+ | Testes Robot |
-| pytest | 8.0+ | Execução dos testes Playwright |
+| pytest | 8.0+ | Execução dos testes Playwright e de API |
+| RequestsLibrary, httpx, jsonschema | 0.9+ / 0.27+ / 4.0+ | Testes de API (Robot, pytest e conferência do contrato) |
+| Schemathesis | 4+ (opcional) | Checagem extra de contrato da API |
 | Cypress | 13+ (opcional) | Execução dos testes Cypress |
 | Google Gemini (3.5 Flash por padrão) | — | Planejamento dos cenários (JSON com schema) |
 | Streamlit | 1.40+ | Interface web |

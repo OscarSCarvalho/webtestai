@@ -4,7 +4,8 @@ Rode na raiz do repositório:   streamlit run app.py
 
 Fluxo (inspirado em ferramentas como TestSprite):
   1. Escopo (o que testar)  →  2. Plano da IA  →  3. Execução  →  4. Resultado
-Frameworks: Robot Framework, Playwright (pytest) e Cypress — o mesmo plano gera os três.
+Web: Robot Framework, Playwright (pytest) e Cypress — o mesmo plano gera os três.
+API REST (a partir do OpenAPI): Robot Framework (RequestsLibrary) e pytest (httpx).
 """
 
 import io
@@ -27,7 +28,10 @@ REPORTS = PKG / "reports"
 sys.path.insert(0, str(PKG))
 
 from dotenv import dotenv_values  # noqa: E402
-from modalidades.web.geradores import FRAMEWORKS  # noqa: E402
+from modalidades.web.geradores import FRAMEWORKS as FW_WEB  # noqa: E402
+from modalidades.api.geradores import FRAMEWORKS as FW_API  # noqa: E402
+from nucleo.orquestrador import MODALIDADES, modalidade_da_pasta  # noqa: E402
+from nucleo.relatorio import nome_framework  # noqa: E402
 from core.scope import load_default_massa, save_default_massa, reset_default_massa, massa_key  # noqa: E402
 from nucleo import armazenamento, fila  # noqa: E402
 
@@ -135,7 +139,13 @@ ROBOT_SVG = f"""
 # ══════════════════════════════════════════════════════════════════════════════
 
 FORM_DEFAULTS = {"url": "", "objetivo": "", "fluxos": "", "fora": "", "extras": "",
-                 "login_user": "", "login_pass": "", "max_cenarios": 8}
+                 "login_user": "", "login_pass": "", "max_cenarios": 8,
+                 # API
+                 "openapi": "", "auth_tipo": "nenhuma", "auth_valor": "", "auth_nome": "X-API-Key",
+                 "auth_onde": "header", "auth_usuario": "", "ambiente_teste": False}
+MOD_NOMES = {"web": "Site (Web)", "api": "API REST"}
+AUTH_TIPOS = {"nenhuma": "Nenhuma (ou login pelo próprio fluxo)", "bearer": "Token Bearer",
+              "api_key": "Chave de API", "basic": "Usuário e senha (Basic)"}
 RUN_DEFAULTS = {"run_dir": None, "plan": None, "ran": False, "plan_fw": None, "ran_fw": None, "exec_id": None}
 
 def massa_rows(massa: dict) -> list:
@@ -175,6 +185,15 @@ if _up is not None:
         "login_user": str((_up.get("login") or {}).get("usuario", "") or ""),
         "login_pass": str((_up.get("login") or {}).get("senha", "") or ""),
         "max_cenarios": int(_up.get("max_cenarios") or 8)})
+    _auth = _up.get("autenticacao") or {}
+    st.session_state.update({
+        "modalidade": "api" if _up.get("modalidade") == "api" else "web",
+        "openapi": str(_up.get("openapi") or ""), "ambiente_teste": bool(_up.get("ambiente_de_teste")),
+        "auth_tipo": _auth.get("tipo") if _auth.get("tipo") in AUTH_TIPOS else "nenhuma",
+        "auth_valor": str(_auth.get("token") or _auth.get("valor") or _auth.get("senha") or ""),
+        "auth_nome": str(_auth.get("nome") or "X-API-Key"), "auth_onde": _auth.get("onde") or "header",
+        "auth_usuario": str(_auth.get("usuario") or "")})
+    st.session_state.update(RUN_DEFAULTS)
     set_massa({**load_default_massa(),
                **{massa_key(k): "" if v is None else str(v)
                   for k, v in (_up.get("massa_de_dados") or {}).items() if massa_key(k)}})
@@ -215,7 +234,9 @@ if _ab is not None:
     st.session_state.update(
         run_dir=_ab["pasta"], plan=json.loads((Path(_ab["pasta"]) / "plano.json").read_text(encoding="utf-8")),
         plan_fw=_ab["framework"], ran=_ab["status"] in ("concluida", "falhou"), ran_fw=_ab["framework"],
-        exec_id=_ab["id"] if _ab["status"] in ("na_fila", "rodando") else None, fw=_ab["framework"], visao="Testar")
+        exec_id=_ab["id"] if _ab["status"] in ("na_fila", "rodando") else None, visao="Testar")
+    _m = modalidade_da_pasta(Path(_ab["pasta"]))
+    st.session_state.update(modalidade=_m, **{f"fw_{_m}": _ab["framework"]})
 
 
 def lines(text: str) -> list:
@@ -267,7 +288,23 @@ def build_scope() -> dict:
     massa = rows_to_massa(s.get("massa_editado") or s.massa)
     if massa:
         scope["massa_de_dados"] = massa
+    if s.modalidade == "api":
+        scope.pop("paginas_extras", None)
+        scope.pop("login", None)
+        scope.update({"modalidade": "api", "openapi": s.openapi.strip(), "ambiente_de_teste": bool(s.ambiente_teste)})
+        if s.auth_tipo != "nenhuma":
+            auth = {"tipo": s.auth_tipo, ("token" if s.auth_tipo == "bearer" else
+                                          "valor" if s.auth_tipo == "api_key" else "senha"): s.auth_valor}
+            if s.auth_tipo == "api_key":
+                auth.update(nome=s.auth_nome.strip() or "X-API-Key", onde=s.auth_onde)
+            if s.auth_tipo == "basic":
+                auth["usuario"] = s.auth_usuario.strip()
+            scope["autenticacao"] = auth
     return scope
+
+
+def mod_da_tela():
+    return MODALIDADES[st.session_state.get("modalidade") or "web"]
 
 
 def test_file(run_dir: Path, fw: str) -> Path:
@@ -276,8 +313,7 @@ def test_file(run_dir: Path, fw: str) -> Path:
 
 def ensure_tests(run_dir: Path, fw: str) -> Path:
     """Gera os testes do framework a partir do plano já existente (sem chamar a IA de novo)."""
-    from modalidades.web.geradores import regenerate
-    return regenerate(run_dir, fw)
+    return mod_da_tela().regenerar(run_dir, fw)
 
 
 def zip_run(run_dir: Path) -> bytes:
@@ -291,10 +327,30 @@ def zip_run(run_dir: Path) -> bytes:
                 data = yaml.safe_load(f.read_text(encoding="utf-8")) or {}
                 if data.get("login"):
                     data["login"]["senha"] = ""
+                for k in ("token", "valor", "senha"):           # API: segredo da autenticação
+                    if (data.get("autenticacao") or {}).get(k):
+                        data["autenticacao"][k] = ""
                 z.writestr(f.relative_to(run_dir).as_posix(), yaml.safe_dump(data, allow_unicode=True, sort_keys=False))
             else:
                 z.write(f, f.relative_to(run_dir).as_posix())
     return buf.getvalue()
+
+
+def passo_txt(p: dict) -> str:
+    """Um passo do plano em texto (Web: elemento; API: operação e campos)."""
+    partes = [f"`{p['acao']}`"]
+    for k in ("operacao", "elemento", "campo"):
+        if p.get(k):
+            partes.append(str(p[k]))
+    if p.get("parametros"):
+        partes.append(", ".join(f"{x['nome']}={x['valor']}" for x in p["parametros"]))
+    if p.get("corpo"):
+        partes.append(f"corpo `{p['corpo'][:80]}`")
+    if p.get("variavel"):
+        partes.append(f"→ ${{{p['variavel']}}}")
+    if p.get("valor"):
+        partes.append(f"→ {p['valor']}")
+    return " ".join(partes)
 
 
 def section(n: int, title: str):
@@ -314,7 +370,7 @@ def acompanhar(eid: int):
         if e["status"] == "na_fila":
             c1.info("Na fila: começa assim que o teste anterior terminar.", icon=":material/schedule:")
         else:
-            c1.info(f"Rodando em {FRAMEWORKS[e['framework']]['nome']}... você pode recarregar a página "
+            c1.info(f"Rodando em {nome_framework(e['framework'])}... você pode recarregar a página "
                     "ou ir ao Histórico: o teste continua.", icon=":material/progress_activity:")
         if c2.button("Cancelar", icon=":material/stop:", use_container_width=True, key=f"cancelar_{eid}"):
             fila.cancelar(eid)
@@ -333,13 +389,19 @@ def acompanhar(eid: int):
 
 with st.sidebar:
     st.markdown("### Gerar testes em")
-    SHORT = {"robot": "Robot", "playwright": "Playwright", "cypress": "Cypress"}
-    fw = st.segmented_control("Framework", list(FRAMEWORKS), default="robot", key="fw",
+    if st.session_state.get("modalidade") not in MOD_NOMES:      # clicar de novo no botão desmarca
+        st.session_state["modalidade"] = "web"
+    MODALIDADE = st.session_state.modalidade
+    FRAMEWORKS = FW_API if MODALIDADE == "api" else FW_WEB
+    SHORT = {"robot": "Robot", "playwright": "Playwright", "cypress": "Cypress", "pytest": "pytest"}
+    fw = st.segmented_control("Framework", list(FRAMEWORKS), default="robot", key=f"fw_{MODALIDADE}",
                               format_func=lambda k: SHORT[k], label_visibility="collapsed") or "robot"
     from modalidades.web.motor import cypress_installed
     FW_NOTES = {
-        "robot": "Robot Framework: gera `.robot` com Browser Library e roda aqui.",
+        "robot": ("Robot Framework: gera `api.robot` com RequestsLibrary e roda aqui." if MODALIDADE == "api" else
+                  "Robot Framework: gera `.robot` com Browser Library e roda aqui."),
         "playwright": "Gera testes Python (pytest) e roda aqui.",
+        "pytest": "Gera `test_api.py` (pytest + httpx) e roda aqui.",
         "cypress": ("Gera `cenarios.cy.js` e roda aqui." if cypress_installed() else
                     "Gera `cenarios.cy.js`. Para rodar aqui, instale uma vez: "
                     "`cd webtestai/cypress_runner && npm install`"),
@@ -353,14 +415,16 @@ with st.sidebar:
         st.text_input("Chave do Gemini", type="password", key="api_key",
                       help="Crie grátis em aistudio.google.com/app/apikey. Sem chave, a ferramenta faz só um smoke test.")
     usar_ia = st.toggle("Usar IA para planejar", value=True)
-    browser = st.selectbox("Navegador", ["chromium", "firefox", "webkit"])
-    headed = st.toggle("Mostrar navegador ao rodar", value=False)
-    VELOCIDADES = {"Normal": 0, "Devagar": 500, "Bem devagar": 1000, "Passo a passo": 2000}
-    velocidade = st.select_slider("Velocidade", options=list(VELOCIDADES), value="Devagar", disabled=not headed,
-                                  help="Pausa entre cada ação para você acompanhar o teste no navegador "
-                                       "(Devagar = 0,5s, Bem devagar = 1s, Passo a passo = 2s). "
-                                       "Só vale com o navegador visível.")
-    slowmo = VELOCIDADES[velocidade] if headed else 0
+    browser, headed, slowmo = "chromium", False, 0
+    if MODALIDADE == "web":                      # API não abre navegador
+        browser = st.selectbox("Navegador", ["chromium", "firefox", "webkit"])
+        headed = st.toggle("Mostrar navegador ao rodar", value=False)
+        VELOCIDADES = {"Normal": 0, "Devagar": 500, "Bem devagar": 1000, "Passo a passo": 2000}
+        velocidade = st.select_slider("Velocidade", options=list(VELOCIDADES), value="Devagar", disabled=not headed,
+                                      help="Pausa entre cada ação para você acompanhar o teste no navegador "
+                                           "(Devagar = 0,5s, Bem devagar = 1s, Passo a passo = 2s). "
+                                           "Só vale com o navegador visível.")
+        slowmo = VELOCIDADES[velocidade] if headed else 0
     st.number_input("Máximo de cenários", 1, 30, key="max_cenarios")
 
     st.markdown("### Escopo salvo")
@@ -432,10 +496,11 @@ if VISAO == "Histórico":
 
     def rotulo(e):
         quando = (e["criado_em"] or "").replace("T", " ")[:16]
-        return f"#{e['id']} · {quando} · {e['projeto'] or '-'} · {FRAMEWORKS[e['framework']]['nome']}"
+        return f"#{e['id']} · {quando} · {e['projeto'] or '-'} · {nome_framework(e['framework'])}"
 
     st.dataframe([{"#": e["id"], "Data": (e["criado_em"] or "").replace("T", " ")[:16], "Site": e["projeto"] or "-",
-                   "Framework": FRAMEWORKS[e["framework"]]["nome"], "Status": STATUS_TXT.get(e["status"], e["status"]),
+                   "Tipo": "API" if e.get("modalidade") == "api" else "Web",
+                   "Framework": nome_framework(e["framework"]), "Status": STATUS_TXT.get(e["status"], e["status"]),
                    "Passou": f"{e['passou']}/{e['total']}" if e["total"] else "-",
                    "Tokens IA": (e["tokens_entrada"] or 0) + (e["tokens_saida"] or 0)} for e in execs],
                  hide_index=True, use_container_width=True)
@@ -479,6 +544,14 @@ def checar_ambiente() -> list:
     from modalidades.web.motor import cypress_installed
     out.append(("Cypress", cypress_installed(),
                 "Pronto" if cypress_installed() else "Opcional: cd webtestai/cypress_runner && npm install"))
+    import importlib.util as _iu
+    falta_api = [p for m, p in (("RequestsLibrary", "robotframework-requests"), ("httpx", "httpx"),
+                                ("jsonschema", "jsonschema")) if _iu.find_spec(m) is None]
+    out.append(("Testes de API", not falta_api,
+                "Pronto (RequestsLibrary, httpx, jsonschema)" if not falta_api else f"Rode: pip install {' '.join(falta_api)}"))
+    tem_st = _iu.find_spec("schemathesis") is not None
+    out.append(("Schemathesis (checagem de contrato da API)", tem_st,
+                "Pronto" if tem_st else "Opcional: pip install schemathesis"))
     out.append(("Chave do Gemini", has_key(), "Configurada" if has_key() else
                 "Sem chave a ferramenta faz só smoke test. Coloque em config/.env ou na barra lateral"))
     try:
@@ -507,20 +580,60 @@ if VISAO == "Ambiente":
 # ══════════════════════════════════════════════════════════════════════════════
 
 section(1, "O que você quer testar?")
+
+
+def _trocou_modalidade():
+    st.session_state.update(RUN_DEFAULTS)          # o plano aberto é da outra modalidade
+
+
+st.segmented_control("Tipo de teste", list(MOD_NOMES), key="modalidade", format_func=MOD_NOMES.get,
+                     on_change=_trocou_modalidade, label_visibility="collapsed")
+spec_enviada = None
 with st.form("escopo", border=False):
-    st.text_input("URL do sistema *", key="url", placeholder="https://www.saucedemo.com")
-    st.text_area("Objetivo", key="objetivo", height=70,
-                 placeholder="Loja virtual. Validar login e adição de produto ao carrinho.")
-    st.text_area("Fluxos a testar (um por linha)", key="fluxos", height=130,
-                 placeholder="Login com usuário e senha válidos deve abrir a lista de produtos\n"
-                             "Login com senha errada deve mostrar mensagem de erro\n"
-                             "Adicionar um produto ao carrinho deve mostrar 1 no contador")
-    c1, c2 = st.columns(2)
-    c1.text_input("Usuário de login (opcional)", key="login_user")
-    c2.text_input("Senha de login (opcional)", key="login_pass", type="password")
-    with st.expander("Mais opções"):
-        st.text_area("Outras páginas para mapear (uma URL por linha, acessadas após o login)", key="extras", height=70)
-        st.text_area("Fora do escopo (o que não testar, um por linha)", key="fora", height=70)
+    if MODALIDADE == "api":
+        st.text_input("URL base da API *", key="url", placeholder="https://api.minhaempresa.com/v1",
+                      help="Endereço onde a API responde. Os caminhos do OpenAPI (ex: /itens) entram depois dele.")
+        c1, c2 = st.columns([3, 2])
+        c1.text_input("OpenAPI / Swagger (URL)", key="openapi", placeholder="https://api.minhaempresa.com/openapi.json",
+                      help="OpenAPI 3.x ou Swagger 2.0, em JSON ou YAML. Ou envie o arquivo ao lado.")
+        spec_enviada = c2.file_uploader("ou envie o arquivo", type=["json", "yaml", "yml"])
+        st.text_area("Objetivo", key="objetivo", height=70,
+                     placeholder="API de pedidos. Validar criação, consulta e cancelamento.")
+        st.text_area("Fluxos a testar (um por linha)", key="fluxos", height=130,
+                     placeholder="Criar pedido com dados válidos devolve 201 e o id\n"
+                                 "Consultar o pedido criado devolve os mesmos dados\n"
+                                 "Criar pedido sem o cliente devolve 422")
+        st.checkbox("É ambiente de teste: pode criar, alterar e apagar dados (POST, PUT, PATCH, DELETE)",
+                    key="ambiente_teste",
+                    help="Desmarcado, a ferramenta só faz consultas (GET). Nunca marque para uma API de produção.")
+        with st.expander("Autenticação", icon=":material/lock:"):
+            st.caption("Enviada sozinha em toda requisição. O valor vai para o cofre local "
+                       "(config/segredos.yaml) e nunca aparece nos testes nem nos relatórios. "
+                       "Se a API tem uma operação de login, deixe Nenhuma e descreva o login nos fluxos.")
+            a1, a2 = st.columns(2)
+            a1.selectbox("Tipo", list(AUTH_TIPOS), key="auth_tipo", format_func=AUTH_TIPOS.get)
+            a2.text_input("Token, chave ou senha", key="auth_valor", type="password")
+            a3, a4, a5 = st.columns(3)
+            a3.text_input("Nome da chave (Chave de API)", key="auth_nome")
+            a4.selectbox("Vai no (Chave de API)", ["header", "query"], key="auth_onde",
+                         format_func={"header": "cabeçalho", "query": "endereço (query)"}.get)
+            a5.text_input("Usuário (Basic)", key="auth_usuario")
+        with st.expander("Mais opções"):
+            st.text_area("Fora do escopo (o que não testar, um por linha)", key="fora", height=70)
+    else:
+        st.text_input("URL do sistema *", key="url", placeholder="https://www.saucedemo.com")
+        st.text_area("Objetivo", key="objetivo", height=70,
+                     placeholder="Loja virtual. Validar login e adição de produto ao carrinho.")
+        st.text_area("Fluxos a testar (um por linha)", key="fluxos", height=130,
+                     placeholder="Login com usuário e senha válidos deve abrir a lista de produtos\n"
+                                 "Login com senha errada deve mostrar mensagem de erro\n"
+                                 "Adicionar um produto ao carrinho deve mostrar 1 no contador")
+        c1, c2 = st.columns(2)
+        c1.text_input("Usuário de login (opcional)", key="login_user")
+        c2.text_input("Senha de login (opcional)", key="login_pass", type="password")
+        with st.expander("Mais opções"):
+            st.text_area("Outras páginas para mapear (uma URL por linha, acessadas após o login)", key="extras", height=70)
+            st.text_area("Fora do escopo (o que não testar, um por linha)", key="fora", height=70)
     with st.expander("Massa de dados", icon=":material/badge:"):
         st.caption("Dados usados nos formulários. No fluxo, use o campo como variável: "
                    "`nome` vira `${NOME}`, `email` vira `${EMAIL}`. Para criar um campo, use o + acima da tabela; "
@@ -559,14 +672,22 @@ if gerar:
     if not st.session_state.url.strip().startswith(("http://", "https://")):
         st.error("Informe a URL completa, começando com http:// ou https://")
         st.stop()
+    if MODALIDADE == "api" and not (st.session_state.openapi.strip() or spec_enviada):
+        st.error("Informe o OpenAPI da API: a URL do arquivo ou envie o arquivo.")
+        st.stop()
     if usar_ia and not has_key():
-        st.info("Sem chave do Gemini: será gerado só um smoke test (carregamento + menu). "
-                "Coloque a chave na barra lateral para a IA seguir os seus fluxos.")
+        st.info("Sem chave do Gemini: será gerado só um smoke test "
+                + ("(consultas GET sem parâmetro). " if MODALIDADE == "api" else "(carregamento + menu). ")
+                + "Coloque a chave na barra lateral para a IA seguir os seus fluxos.")
     elif usar_ia and not st.session_state.fluxos.strip():
         st.warning("Sem fluxos, a IA faz só um smoke test. Para testes melhores, descreva os fluxos.")
 
     scope = build_scope()
     run_dir = new_run_dir(scope["url"])
+    if spec_enviada is not None:                     # OpenAPI enviado: fica na pasta do teste
+        ext = Path(spec_enviada.name).suffix.lower() or ".json"
+        (run_dir / f"openapi_enviado{ext}").write_bytes(spec_enviada.getvalue())
+        scope["openapi"] = str(run_dir / f"openapi_enviado{ext}")
     from nucleo.segredos import proteger_escopo   # senha vai para o cofre; o arquivo leva só a referência
     (run_dir / "escopo.yaml").write_text(yaml.safe_dump(proteger_escopo(scope), allow_unicode=True, sort_keys=False),
                                          encoding="utf-8")
@@ -575,7 +696,8 @@ if gerar:
     if not usar_ia:
         cmd.append("--no-ai")
 
-    with st.status("Mapeando o site e planejando os cenários...", expanded=True) as status:
+    with st.status("Lendo o OpenAPI e planejando os cenários..." if MODALIDADE == "api" else
+                   "Mapeando o site e planejando os cenários...", expanded=True) as status:
         code = run_streaming(cmd, st.empty(), env=api_key_env())
         if code == 0 and (run_dir / "plano.json").exists() and test_file(run_dir, fw).exists():
             status.update(label="Plano pronto", state="complete", expanded=False)
@@ -639,10 +761,8 @@ if plan:
         with st.expander("Passos de cada cenário"):
             for c in plan["cenarios"]:
                 st.markdown(f"**{c['nome']}**")
-                st.markdown("\n".join(
-                    f"{i}. `{p['acao']}` {p.get('elemento', '')} {('→ ' + p['valor']) if p.get('valor') else ''}"
-                    for i, p in enumerate(c["passos"], 1)))
-        lang = {"robot": "robotframework", "playwright": "python", "cypress": "javascript"}[fw]
+                st.markdown("\n".join(f"{i}. {passo_txt(p)}" for i, p in enumerate(c["passos"], 1)))
+        lang = {"robot": "robotframework", "playwright": "python", "pytest": "python", "cypress": "javascript"}[fw]
         with st.expander(f"Código gerado em {FRAMEWORKS[fw]['nome']} ({tf.name})"):
             st.code(tf.read_text(encoding="utf-8"), language=lang)
             st.download_button(f"Baixar {tf.name}", tf.read_bytes(), file_name=tf.name, icon=":material/code:")
@@ -656,9 +776,23 @@ if plan:
     if plan["cenarios"]:
         escolhidos = [r["Cenário"] for r in edited if r["Rodar"]]
         section(3, "Rodar os testes")
-        from modalidades.web.motor import build_run
-        run = build_run(fw, tf, run_dir, browser, headed, only=escolhidos, slowmo=slowmo)
-        if run is None:
+        from nucleo.contratos import PedidoExecucao
+        run = mod_da_tela().motor.comando(PedidoExecucao(framework=fw, arquivo=tf, pasta=run_dir, navegador=browser,
+                                                         visivel=headed, pausa_ms=slowmo, cenarios=escolhidos))
+        contrato = False
+        if MODALIDADE == "api":
+            from modalidades.api.motor import faltando, schemathesis_instalado
+            if faltando(fw):
+                st.warning(f"Para rodar testes de API em {FRAMEWORKS[fw]['nome']}, instale uma vez: "
+                           f"`pip install {' '.join(faltando(fw))}` e reinicie a interface.", icon=":material/info:")
+                run = None
+            elif schemathesis_instalado() and not st.session_state.exec_id:
+                contrato = st.checkbox("Também fazer a checagem extra de contrato (Schemathesis, sem IA)",
+                                       help="Gera muitas requisições a partir do OpenAPI e confere as respostas. "
+                                            "Sem ambiente de teste, só consultas (GET). Leva até 1 minuto a mais.")
+        if run is None and MODALIDADE == "api":
+            pass
+        elif run is None:
             st.info("O arquivo Cypress está pronto para baixar. Para rodar aqui, instale o Cypress uma vez "
                     "(precisa do Node.js):\n\n```\ncd webtestai/cypress_runner\nnpm install\n```\n"
                     "Depois reinicie a interface.", icon=":material/info:")
@@ -668,7 +802,7 @@ if plan:
                        icon=":material/play_arrow:", disabled=not escolhidos, use_container_width=True,
                        help="O teste roda em segundo plano: pode recarregar a página ou ir ao Histórico."):
             eid = fila.enfileirar(run_dir, fw, browser, headed, slowmo, escolhidos,
-                                  chave_ia=st.session_state.get("api_key") or "")
+                                  chave_ia=st.session_state.get("api_key") or "", contrato=contrato)
             st.session_state.update(exec_id=eid, ran=False, ran_fw=fw)
             st.rerun()
 
@@ -700,9 +834,11 @@ if plan:
             reps = [(n, l, i) for n, l, i in (
                         ("relatorio.html", "Relatório", ":material/assessment:"),
                         ("execucao.log", "Log da execução", ":material/terminal:"),
+                        ("schemathesis.log", "Checagem de contrato", ":material/rule:"),
                         ("report.html", "Relatório Robot", ":material/description:"),
                         ("log.html", "Log Robot", ":material/description:"))
-                    if (run_dir / n).exists() and (rfw == "robot" or n in ("relatorio.html", "execucao.log"))]
+                    if (run_dir / n).exists() and (rfw == "robot" or n in ("relatorio.html", "execucao.log",
+                                                                               "schemathesis.log"))]
             if reps:
                 cols = st.columns(len(reps))
                 for col, (n, l, i) in zip(cols, reps):

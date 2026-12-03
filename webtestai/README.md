@@ -2,9 +2,9 @@
 
 > Documentação de uso: [README da raiz](../README.md). Este arquivo é para quem vai **mexer no código**.
 
-## Arquitetura (Fases 1 e 2)
+## Arquitetura (Fases 1, 2 e 3)
 
-Um núcleo único e modalidades com o mesmo contrato. Hoje existe a modalidade **Web**; API e Mobile entram como novas pastas em `modalidades/`, sem mexer no núcleo.
+Um núcleo único e modalidades com o mesmo contrato. Hoje existem **Web** (`modalidades/web/`) e **API REST** (`modalidades/api/`); Mobile entra como mais uma pasta, sem mexer no núcleo. O escopo diz qual é (`modalidade: api`; sem o campo, é Web) e `nucleo/orquestrador.MODALIDADES` escolhe.
 
 ```
 escopo → nucleo/orquestrador.executar()
@@ -20,7 +20,9 @@ A IA só **planeja** (`plano.json`), citando elementos pelo `uid`. Todo o resto 
 
 **Fase 2 (armazenamento):** a interface não roda mais o teste dentro dela. *Rodar* chama `nucleo/fila.enfileirar()`, que grava o pedido no banco (`nucleo/armazenamento.py`, SQLite em `dados/webtestai.db`) e sobe `trabalhador.py` em segundo plano (sem janela no Windows). O trabalhador pega um pedido por vez, grava `execucao.log` enquanto roda, monta o relatório e salva os resultados e os tokens no banco. A tela só lê o status e o log. O status fica no banco: `na_fila`, `rodando`, `concluida`, `falhou`, `cancelada`. Execuções presas em `rodando` (computador desligou) viram `falhou` na próxima vez que a tela abre.
 
-**Segredos:** `nucleo/segredos.py`. Ao gravar o `escopo.yaml` de uma execução, `proteger_escopo()` move a senha do login para `config/segredos.yaml` (fora do Git) e deixa a referência `${SEGREDO:nome}`. `core/scope.load_scope()` resolve a referência só em memória. Os geradores nunca escrevem a senha: leem `WEBTESTAI_LOGIN_SENHA` (Cypress: `CYPRESS_WEBTESTAI_LOGIN_SENHA`), que `motor.env_segredos()` preenche ao rodar. Para vender, só `segredos.py` e `armazenamento.py` mudam (cofre e banco de servidor); a coluna `dono` já existe.
+**API (Fase 3):** `modalidades/api/mapeador.py` lê o OpenAPI 3.x ou Swagger 2.0 (arquivo ou URL), resolve os `$ref` e devolve as operações num formato único (`OP1`, `OP2`...) que vai para `operacoes.json`. A IA planeja com as ações de `modalidades/api/catalogo.py` (`requisitar`, `guardar_como`, `autenticar`, `verificar_*`). `validador.py` descarta operação inexistente, variável antes de guardada, cenário sem verificação e, sem `ambiente_de_teste: true`, POST/PUT/PATCH/DELETE. Os geradores escrevem `api.robot` (RequestsLibrary) ou `test_api.py` (httpx), os dois usando `apoio_api.py` (copiado para a pasta do teste) e `contratos.json` (schemas das respostas). Cada modalidade expõe `regenerar()` e `motor.comando()`, que a fila usa sem saber qual é.
+
+**Segredos:** `nucleo/segredos.py`. Ao gravar o `escopo.yaml` de uma execução, `proteger_escopo()` move a senha do login para `config/segredos.yaml` (fora do Git) e deixa a referência `${SEGREDO:nome}`. `core/scope.load_scope()` resolve a referência só em memória. Os geradores nunca escrevem a senha: leem `WEBTESTAI_LOGIN_SENHA` (Cypress: `CYPRESS_WEBTESTAI_LOGIN_SENHA`), que `motor.env_segredos()` preenche ao rodar. Na API, o token/chave/senha de `autenticacao` vai para o cofre do mesmo jeito e chega aos testes por `WEBTESTAI_API_SEGREDO`. Depois de cada execução, `limpar_saidas()` troca os segredos por `******` no `output.xml`, `junit.xml`, `execucao.log` e `schemathesis.log` e refaz o `log.html`/`report.html` do Robot (o Robot grava o texto digitado e os cabeçalhos enviados). Para vender, só `segredos.py` e `armazenamento.py` mudam (cofre e banco de servidor); a coluna `dono` já existe.
 
 Os arquivos antigos de `modules/` (`scraper`, `ai_generator`, `exporters`, `executor`, `report_html`) ainda existem só como **repasses** para os novos lugares e serão apagados numa fase seguinte. Código novo deve importar dos novos lugares. `modules/reporter.py` continua onde está.
 
@@ -63,6 +65,11 @@ A interface (`streamlit run app.py`, na raiz) chama este `main.py` com `--saida`
 | Mudar o histórico (tabelas, consultas) | `nucleo/armazenamento.py` (único lugar com SQL) |
 | Mudar como a fila roda os testes | `nucleo/fila.py` → `rodar()` e `trabalhar()` |
 | Mudar onde ficam as senhas | `nucleo/segredos.py` |
+| API: ler outro formato de especificação | `modalidades/api/mapeador.py` → `operacoes()` |
+| API: regras da IA / ações do plano | `modalidades/api/catalogo.py` → `SYSTEM_PROMPT`, `ACOES` (e o passo em `geradores/robot.py` e `geradores/pytest_api.py`) |
+| API: validações do plano | `modalidades/api/validador.py` → `_validar_cenario()` |
+| API: verificações nos testes gerados | `modalidades/api/apoio_api.py` (vale para Robot e pytest) |
+| API: como roda / Schemathesis | `modalidades/api/motor.py` → `build_run()`, `comando_contrato()` |
 | Trocar modelo, temperatura, esperas, bloqueio de anúncios | `config/.env` (lido em `config/settings.py`) |
 
 ## Módulos
@@ -85,6 +92,11 @@ A interface (`streamlit run app.py`, na raiz) chama este `main.py` com `--saida`
 | `nucleo/segredos.py` | `proteger_escopo()`, `resolver()`, `guardar()`, `ENV_SENHA_LOGIN`; `WEBTESTAI_COFRE` troca o arquivo |
 | `nucleo/armazenamento.py` | Tabelas `projetos`, `escopos`, `execucoes`, `resultados`, `perfis_aparelho` (android/ios); `criar_execucao()`, `pegar_proxima()` (atômico), `concluir()`, `listar()`, `importar_pastas()`; `WEBTESTAI_BANCO` troca o arquivo |
 | `nucleo/fila.py` | `enfileirar()`, `garantir_trabalhador()`, `cancelar()`, `recolher_orfas()`, `ler_log()`, `processo_vivo()` (sem dependências, Windows e Linux) |
+| `modalidades/api/mapeador.py` | `mapear(fonte, base_url)` → `{titulo, formato, base_url, operacoes}`; `resumo_schema()` (texto curto para a IA) |
+| `modalidades/api/catalogo.py` | `ACOES`, `SYSTEM_PROMPT`, `PLANO_SCHEMA`, `conteudo_ia()`, `operacoes_para_ia()` (API grande: só as ligadas aos fluxos) |
+| `modalidades/api/validador.py` | `validate_plan()`, `default_plan()` (sem IA: GETs sem parâmetro) |
+| `modalidades/api/geradores/` | `build_tests()`, `regenerate()`, `FRAMEWORKS` (`robot`, `pytest`); `comum.py` (`requisicao()`, `nomes_de_teste()`) |
+| `modalidades/api/motor.py` | `validate()`, `build_run()`, `execute_any()`, `faltando()`, `rodar_contrato()` (Schemathesis) |
 | `modules/reporter.py` | `save_elements_json()`, `print_summary()`, `open_report()` |
 | `core/models.py` | `WebElement` (`best_locator()`, `for_ai()`), `PageScrapeResult` (`by_uid()`, `to_dict()`) |
 | `core/scope.py` | `load_scope(path, url)`: escopo + massa de dados (`${LOGIN}`/`${SENHA}` = sempre as credenciais do login). `load_default_massa` / `save_default_massa` / `reset_default_massa` cuidam de `config/massa.yaml`; `massa_key` normaliza o nome do campo |
@@ -113,14 +125,19 @@ python -m pytest tests                  # tudo, incluindo a execução real no n
 | `tests/unidade/` | Validador do plano, formato da massa enviado à IA, conversão de seletores para Cypress, cofre de senhas (nenhuma senha nos testes gerados), banco e fila |
 | `tests/regressao_web/test_geracao.py` | **Fotografias:** 5 cenários (loja com login, cadastro, componentes, iframes, réplica do OrangeHRM) geram exatamente os mesmos `plano.json`, `.robot`, `test_cenarios.py`, `conftest.py` e `.cy.js` guardados em `fotografias/` |
 | `tests/regressao_web/test_execucao.py` | Marcado como `lento`: roda os testes gerados de verdade (Robot, Playwright e, se instalado, Cypress) contra os sites locais |
+| `tests/regressao_api/` | **API:** Loja API local (`servidor_api.py`, só biblioteca padrão) e o OpenAPI dela; fotografias de `plano.json`, `api.robot`, `test_api.py`, `contratos.json`; execução real em Robot e pytest (inclui criar → consultar → apagar, token do escopo, fila e Schemathesis se instalado) e conferência de que o token não aparece em nenhuma saída |
 | `tests/regressao_web/test_fila.py` | Marcado como `lento`: roda a loja (com login) pela fila, como a interface faz, com o trabalhador em outro processo |
 
 Os sites ficam em `tests/regressao_web/sites/` e sobem sozinhos em portas livres. A IA é simulada (`regressao_web/cenarios.py`), então os testes não gastam chamadas nem variam. A massa salva pela interface é ignorada, e o banco e o cofre de senhas são arquivos temporários: a suíte nunca toca no seu histórico.
 
-Se uma fotografia falhar, o teste mostra a diferença. Mudança intencional? Regrave com `python -m pytest tests/regressao_web --atualizar-fotografias` e confira o diff no Git antes de commitar.
+Se uma fotografia falhar, o teste mostra a diferença. Mudança intencional? Regrave com `python -m pytest tests/regressao_web --atualizar-fotografias` (ou `tests/regressao_api`) e confira o diff no Git antes de commitar.
 
 Depois da suíte, confirme nos sites reais (OrangeHRM, saucedemo, demo.automationtesting.in) com os escopos de `exemplos/`.
 
 ## Saídas (`reports/dominio_AAAAMMDD_HHMMSS/`)
+
+API: `escopo.yaml`, `operacoes.json`, `openapi.json`, `plano.json`, `uso_ia.json`, `api.robot` ou `test_api.py`, `apoio_api.py`, `contratos.json`, `relatorio.html`, `execucao.log`, `schemathesis.log` (opcional) e os nativos do Robot.
+
+Web:
 
 `escopo.yaml` (sem a senha), `elements.json`, `plano.json`, `uso_ia.json` (tokens), testes do framework (`scenarios.robot`, `test_cenarios.py` + `conftest.py`, `cenarios.cy.js`), `relatorio.html`, `execucao.log` e, no Robot, `report.html`, `log.html` e `output.xml`.
