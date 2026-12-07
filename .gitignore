@@ -21,3 +21,6 @@ webtestai/config/massa.yaml
 playwright-log.txt
 webtestai/config/segredos.yaml
 webtestai/dados/
+
+# Manual do usuário exportado em PDF (cópia local)
+Web Testaí — Manual do usuário.pdf
