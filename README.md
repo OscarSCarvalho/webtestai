@@ -1,6 +1,6 @@
 # 🤖 Web Testaí
 
-**Automação de testes com IA, para sites e APIs REST.** Você descreve em português o que quer testar. Num site, o Web Testaí abre o sistema no navegador, mapeia os elementos de cada tela, pede ao Google Gemini um plano de cenários dentro do que você pediu e gera os testes prontos em **Robot Framework**, **Playwright** ou **Cypress**. Numa API, ele lê o OpenAPI (Swagger) e gera os testes em **Robot Framework** ou **pytest** ([seção 8](#8-testes-de-api-rest)). Depois roda, mostra o resultado e gera um relatório.
+**Automação de testes com IA, para sites, APIs REST e apps Android.** Você descreve em português o que quer testar. Num site, o Web Testaí abre o sistema no navegador, mapeia os elementos de cada tela, pede ao Google Gemini um plano de cenários dentro do que você pediu e gera os testes prontos em **Robot Framework**, **Playwright** ou **Cypress**. Numa API, ele lê o OpenAPI (Swagger) e gera os testes em **Robot Framework** ou **pytest** ([seção 8](#8-testes-de-api-rest)). Num app Android, ele abre o app no emulador ou no celular pelo Appium, explora as telas e gera os testes em **Robot Framework** ou **pytest** ([seção 9](#9-testes-de-app-android-mobile)). Depois roda, mostra o resultado e gera um relatório.
 
 ![Interface do Web Testaí: formulário do escopo](docs/img/interface-escopo.png)
 
@@ -18,16 +18,17 @@
 6. [Linha de comando](#6-linha-de-comando)
 7. [Frameworks gerados](#7-frameworks-gerados)
 8. [Testes de API REST](#8-testes-de-api-rest)
-9. [Saídas e relatório](#9-saídas-e-relatório)
-10. [Como funciona por dentro](#10-como-funciona-por-dentro)
-11. [Mapeamento de elementos](#11-mapeamento-de-elementos)
-12. [Configurações (`.env`)](#12-configurações-env)
-13. [Estrutura do repositório](#13-estrutura-do-repositório)
-14. [Solução de problemas](#14-solução-de-problemas)
-15. [Sites validados](#15-sites-validados)
-16. [Limitações conhecidas](#16-limitações-conhecidas)
-17. [Histórico de evolução](#17-histórico-de-evolução)
-18. [Tecnologias](#18-tecnologias)
+9. [Testes de app Android (Mobile)](#9-testes-de-app-android-mobile)
+10. [Saídas e relatório](#10-saídas-e-relatório)
+11. [Como funciona por dentro](#11-como-funciona-por-dentro)
+12. [Mapeamento de elementos](#12-mapeamento-de-elementos)
+13. [Configurações (`.env`)](#13-configurações-env)
+14. [Estrutura do repositório](#14-estrutura-do-repositório)
+15. [Solução de problemas](#15-solução-de-problemas)
+16. [Sites validados](#16-sites-validados)
+17. [Limitações conhecidas](#17-limitações-conhecidas)
+18. [Histórico de evolução](#18-histórico-de-evolução)
+19. [Tecnologias](#19-tecnologias)
 
 ---
 
@@ -47,6 +48,7 @@
 - **Anúncios bloqueados** no mapeamento e na execução.
 - **Relatório próprio** (`relatorio.html`) no mesmo formato para os três frameworks.
 - **Testes de API REST** a partir do OpenAPI 3.x ou Swagger 2.0, com encadeamento de chamadas (criar → consultar → apagar) e trava para não alterar dados fora de um ambiente de teste.
+- **Testes de app Android** pelo Appium (emulador ou celular): exploração das telas com print de cada uma, login, telas que dependem de estado e navegação entre telas posta pelo código.
 - **Interface web** com tema claro e escuro, histórico de execuções e testes rodando em segundo plano.
 
 ---
@@ -78,6 +80,7 @@ Abre em **http://localhost:8501**. Para um primeiro teste, carregue um escopo pr
 | Python 3.10+ | A ferramenta |
 | Node.js (LTS) | `rfbrowser init` (Robot Framework) e Cypress |
 | Chave do Google Gemini (gratuita) | Planejamento com IA. Sem chave, a ferramenta faz só um smoke test |
+| Android SDK + Appium (opcional) | Só para testar apps Android ([seção 9](#9-testes-de-app-android-mobile)) |
 
 ### Passo a passo
 
@@ -105,7 +108,7 @@ rfbrowser init                  # usado pelo Robot Framework (Browser Library)
 
 **4. Configurar a chave do Gemini**
 
-Crie a chave em [aistudio.google.com/app/apikey](https://aistudio.google.com/app/apikey), copie `webtestai/config/.env.example` para `webtestai/config/.env` e preencha `GEMINI_API_KEY`. As demais opções estão na [seção 12](#12-configurações-env).
+Crie a chave em [aistudio.google.com/app/apikey](https://aistudio.google.com/app/apikey), copie `webtestai/config/.env.example` para `webtestai/config/.env` e preencha `GEMINI_API_KEY`. As demais opções estão na [seção 13](#13-configurações-env).
 
 **5. (Opcional) Instalar o Cypress**
 
@@ -386,7 +389,66 @@ Cada falha vem classificada como IA, ferramenta, API ou rede. As opções são `
 
 ---
 
-## 9. Saídas e relatório
+## 9. Testes de app Android (Mobile)
+
+Escolha **App Android** no topo do formulário (passo 1). O fluxo é o mesmo da Web: a ferramenta abre o app no aparelho, explora as telas, a IA planeja, você revisa e a ferramenta roda.
+
+**O que instalar (uma vez):**
+
+| O quê | Como |
+|-------|------|
+| Android SDK | Instale o [Android Studio](https://developer.android.com/studio) e defina `ANDROID_HOME` (ex: `C:\Users\<você>\AppData\Local\Android\Sdk`). Crie um emulador em *Device Manager* ou conecte um celular com depuração USB ligada |
+| Appium | Com o Node.js instalado: `npm install -g appium` e `appium driver install uiautomator2` |
+| Bibliotecas Python | Já estão no `requirements.txt` (`robotframework-appiumlibrary` e `Appium-Python-Client`) |
+
+A tela **Ambiente** mostra o que falta e tem o botão **Ligar emulador**. Não é preciso subir o Appium nem ligar o emulador à mão: ao testar, o Web Testaí sobe o Appium local e, se nenhum aparelho estiver ligado e o escopo tiver um emulador, liga esse emulador (log em `webtestai/dados/emulador.log`).
+
+| Campo | O que pôr |
+|-------|-----------|
+| **App Android (.apk)** | Caminho do `.apk` nesta máquina (relativo à pasta `webtestai/` ou completo), ou envie o arquivo. O enviado fica em `webtestai/dados/apps/` (fora do Git) |
+| **Pacote do app já instalado** | No lugar do `.apk`, quando o app já está no aparelho (ex: `com.empresa.app`) |
+| **Objetivo e fluxos** | Como na Web, um fluxo por linha, com o resultado esperado (ex: *Login com usuário bloqueado deve mostrar "Sorry this user has been locked out."*) |
+| **Usuário e senha de login** | Opcional. A ferramenta acha a tela com campo de senha, entra e mapeia a tela seguinte. A senha vai para o cofre |
+| **Aparelho** | O emulador a usar e o endereço do Appium. Vazio: o aparelho que estiver ligado e o Appium local |
+| **Caminhos até telas que dependem de estado** | Em *Mais opções*. Toques pelos textos, separados por `>`, a partir do app recém-aberto (ex: `Sauce Labs Backpack > Add to cart > View cart`). Para telas que a exploração não alcança sozinha, como o carrinho com produto |
+
+Na barra lateral, os frameworks passam a ser **Robot** e **pytest**, e a velocidade vira *Velocidade no aparelho* (pausa entre as ações para acompanhar no emulador).
+
+**Como o mapeamento funciona:** com o app limpo, a ferramenta lê a tela inicial (`T1`) e toca nos elementos, primeiro os que combinam com as palavras do escopo, anotando para qual tela cada toque leva. Explora até 15 telas, a 2 toques de profundidade, em no máximo 5 minutos, e não toca em botões perigosos (sair, apagar, pagar, comprar...). Depois segue os caminhos extras e faz o login. Cada tela vira um print em `telas/T1.png`, `T2.png`... (aparecem na interface, em *Telas mapeadas no aparelho*) e tudo vai para `telas.json`. Cada elemento ganha um localizador único na tela, nesta ordem: descrição de acessibilidade (`content-desc`) → `resource-id` → texto exato → item de lista → posição.
+
+**Como a IA planeja:** cada tela vira um código (`T1`, `T2`...) e cada elemento outro (`M1`, `M2`...), com *como chegar* (os toques a partir da `T1`) e *leva a* (para onde o toque vai). Todo cenário começa com o app recém-aberto. As ações do plano são:
+
+| Ação | O que faz |
+|------|-----------|
+| `login` | Entra com o usuário e a senha do escopo |
+| `tocar` / `preencher` | Toca no elemento / digita no campo |
+| `marcar` / `desmarcar` | Deixa a caixa ou chave marcada / desmarcada |
+| `voltar` | Botão voltar do Android |
+| `rolar_ate` | Rola a tela até aparecer o texto |
+| `verificar_tela` | A tela esperada está aberta (ex: `T3`) |
+| `verificar_texto` / `verificar_sem_texto` | O texto aparece / não aparece na tela |
+| `verificar_visivel` | O elemento está na tela |
+| `verificar_valor` | O texto do elemento (ex: o contador do carrinho) |
+| `verificar_marcado` / `verificar_desmarcado` | Estado da caixa ou chave |
+
+O validador descarta cenário com elemento ou tela inventados, ação inválida ou sem verificação (vai para *Não coberto*, com o motivo) e põe sozinho os toques que levam até a tela de cada elemento, quando a IA esquece de abrir o menu antes de tocar num item dele.
+
+**Testes gerados:**
+
+| Framework | Arquivos | Rodar por fora da ferramenta |
+|-----------|----------|------------------------------|
+| **Robot Framework** | `mobile.robot` (AppiumLibrary) | `robot mobile.robot` |
+| **pytest** | `test_mobile.py` (Appium-Python-Client) + `apoio_mobile.py` | `pytest test_mobile.py -v` |
+
+Nos dois, cada ação espera o elemento aparecer (até 10 segundos) e rola a tela para achá-lo; avisos do Android por cima do app (permissão, compatibilidade) são fechados sozinhos. Para rodar por fora, deixe o Appium no ar e um aparelho ligado; com login no escopo, defina `WEBTESTAI_LOGIN_SENHA`.
+
+**iOS:** o perfil do aparelho já guarda a plataforma, mas só há execução Android.
+
+**Exemplo pronto:** [`exemplos/mobile/mydemoapp.yaml`](exemplos/mobile/mydemoapp.yaml) testa o *My Demo App* da Sauce Labs (login válido, bloqueado e sem usuário, produto no carrinho, carrinho e checkout pedindo login). As instruções para baixar o `.apk` estão no começo do arquivo.
+
+---
+
+## 10. Saídas e relatório
 
 Cada execução cria uma pasta em `webtestai/reports/` com o nome `dominio_AAAAMMDD_HHMMSS`:
 
@@ -418,7 +480,7 @@ Um único arquivo, que abre em qualquer navegador e pode ser enviado por e-mail:
 
 ---
 
-## 10. Como funciona por dentro
+## 11. Como funciona por dentro
 
 ```
 escopo ─┐
@@ -427,7 +489,7 @@ escopo ─┐
   mapeador.py      ia/adaptador.py      validador.py    validador.py   geradores/     motor.py        motor.py        relatorio.py
 ```
 
-Quem conduz as etapas é `nucleo/orquestrador.py`. Cada tipo de teste (hoje só Web, em `modalidades/web/`) implementa o mesmo contrato, então API e Mobile vão entrar como novas modalidades sem mudar o resto. Detalhes em [`webtestai/README.md`](webtestai/README.md).
+Quem conduz as etapas é `nucleo/orquestrador.py`. Cada tipo de teste (Web, API e Mobile, em `modalidades/web/`, `modalidades/api/` e `modalidades/mobile/`) implementa o mesmo contrato, então o resto do fluxo é o mesmo para os três. Detalhes em [`webtestai/README.md`](webtestai/README.md).
 
 | Etapa | O que acontece |
 |-------|----------------|
@@ -497,7 +559,7 @@ No início, a IA recebia só a URL e a ordem "gere no mínimo 5 cenários", escr
 
 ---
 
-## 11. Mapeamento de elementos
+## 12. Mapeamento de elementos
 
 O scraper executa JavaScript na página renderizada e captura só elementos **visíveis**, mais o conteúdo escondido que ele mesmo revela.
 
@@ -551,7 +613,7 @@ Seletores por texto usam o **texto visível exato** (`:text-is`), e não o nome 
 
 ---
 
-## 12. Configurações (`.env`)
+## 13. Configurações (`.env`)
 
 Arquivo `webtestai/config/.env` (modelo em `.env.example`):
 
@@ -574,7 +636,7 @@ O limite de tokens (`AI_MAX_TOKENS`) fica em `config/settings.py`.
 
 ---
 
-## 13. Estrutura do repositório
+## 14. Estrutura do repositório
 
 ```
 webtestai/                         ← raiz do repositório
@@ -584,12 +646,13 @@ webtestai/                         ← raiz do repositório
 ├── run_interactive.py             ← menu no terminal
 ├── .streamlit/config.toml         ← opções da interface
 ├── docs/img/                      ← prints usados no README
-├── exemplos/                      ← escopos prontos dos sites validados (api/: escopos de API)
+├── exemplos/                      ← escopos prontos dos sites validados (api/: de API; mobile/: de app Android)
 ├── pytest.ini                     ← configuração da suíte de testes da ferramenta
 ├── tests/                         ← testes da própria ferramenta (python -m pytest tests)
 │   ├── unidade/                   ← validador, massa, seletores Cypress
 │   ├── regressao_web/             ← sites locais, IA simulada, fotografias dos testes gerados
-│   └── regressao_api/             ← Loja API local (servidor_api.py), OpenAPI, fotografias dos testes de API
+│   ├── regressao_api/             ← Loja API local (servidor_api.py), OpenAPI, fotografias dos testes de API
+│   └── regressao_mobile/telas/    ← XML de telas reais do My Demo App (testes do leitor de tela sem aparelho)
 │
 └── webtestai/                     ← código da ferramenta
     ├── README.md                  ← guia rápido para quem mexe no código
@@ -618,17 +681,19 @@ webtestai/                         ← raiz do repositório
     │   └── provedores/gemini.py   ← chamada ao Gemini
     ├── modalidades/
     │   ├── web/                   ← testes de navegador
-    │   └── api/                   ← testes de API REST: mapeador (OpenAPI), catálogo, validador,
-    │                                 geradores (Robot e pytest), apoio_api.py e motor
-    │       ├── modalidade.py      ← liga tudo ao contrato
-    │       ├── mapeador.py        ← login, mapeamento, abas/combos, iframes, anúncios
-    │       ├── catalogo.py        ← ações, regras da IA e schema do plano
-    │       ├── validador.py       ← validador e ajustes dos passos
-    │       ├── geradores/         ← robot.py, playwright.py, cypress.py
-    │       └── motor.py           ← validação e execução
+    │   │   ├── modalidade.py      ← liga tudo ao contrato
+    │   │   ├── mapeador.py        ← login, mapeamento, abas/combos, iframes, anúncios
+    │   │   ├── catalogo.py        ← ações, regras da IA e schema do plano
+    │   │   ├── validador.py       ← validador e ajustes dos passos
+    │   │   ├── geradores/         ← robot.py, playwright.py, cypress.py
+    │   │   └── motor.py           ← validação e execução
+    │   ├── api/                   ← testes de API REST: mapeador (OpenAPI), catálogo, validador,
+    │   │                             geradores (Robot e pytest), apoio_api.py e motor
+    │   └── mobile/                ← app Android: aparelho (Appium/emulador), tela (XML), mapeador,
+    │                                 catálogo, validador, geradores (Robot e pytest), apoio_mobile.py e motor
     ├── modules/                   ← repasses para os novos lugares (saem numa fase seguinte) + reporter.py
     ├── cypress_runner/            ← pasta para rodar Cypress (npm install uma vez)
-    ├── dados/                     ← banco do histórico (ignorado pelo git)
+    ├── dados/                     ← banco do histórico e apps/ (.apk) (ignorado pelo git)
     └── reports/                   ← saídas (ignorado pelo git)
 ```
 
@@ -636,7 +701,7 @@ webtestai/                         ← raiz do repositório
 
 ---
 
-## 14. Solução de problemas
+## 15. Solução de problemas
 
 ### Plano e IA
 
@@ -694,7 +759,7 @@ webtestai/                         ← raiz do repositório
 
 ---
 
-## 15. Sites validados
+## 16. Sites validados
 
 Os escopos usados nesses testes estão na pasta [`exemplos/`](exemplos/), prontos para carregar na interface (*Escopo salvo*) ou rodar com `python main.py --escopo exemplos/<arquivo>.yaml`.
 
@@ -706,14 +771,15 @@ Os escopos usados nesses testes estão na pasta [`exemplos/`](exemplos/), pronto
 | [OrangeHRM](https://opensource-demo.orangehrmlive.com/) | `orangehrm.yaml` | Login lento, menu lateral, cadastro no PIM (com e sem nome), busca no Admin, logout pelo menu do usuário | 8 de 8 em Robot, Playwright e Cypress |
 
 | Loja API (local, `tests/regressao_api/servidor_api.py`) | `api/loja_api.yaml`, `api/loja_api_token.yaml` | Saúde, login por token, criar → consultar → apagar, erros 401/404/422, schema do contrato, autenticação Bearer no escopo | Tudo passando em Robot e pytest |
+| [My Demo App](https://github.com/saucelabs/my-demo-app-android) (Android, emulador API 33) | `mobile/mydemoapp.yaml` | Login válido, bloqueado e sem usuário, produto no carrinho (contador), carrinho, checkout pedindo login | 6 de 6 em Robot e pytest |
 
 > A IA pode montar um plano um pouco diferente a cada execução. Se um cenário falhar, gere o plano de novo antes de investigar.
 
 ---
 
-## 16. Limitações conhecidas
+## 17. Limitações conhecidas
 
-- **Mobile:** ainda não há suporte a emulador ou dispositivo físico (vem na próxima fase).
+- **Mobile:** só Android nativo (não há iOS nem WebView). A exploração das telas tem limite (15 telas, 2 toques de profundidade, 5 minutos); telas que dependem de estado entram por *caminhos extras*. Gestos (arrastar, pinça, toque longo) não são gerados.
 - **API:** só REST com OpenAPI/Swagger (não há GraphQL nem gRPC); upload de arquivo (`multipart/form-data`) não é gerado.
 - **Cypress:** não controla várias abas (o teste de "nova aba" abre na mesma aba e volta); `pressionar` só aceita Enter, Escape, Backspace e setas.
 - **Iframes de outra origem:** no Cypress dependem de `chromeWebSecurity: false` (já configurado em `cypress_runner`).
@@ -722,7 +788,7 @@ Os escopos usados nesses testes estão na pasta [`exemplos/`](exemplos/), pronto
 
 ---
 
-## 17. Histórico de evolução
+## 18. Histórico de evolução
 
 | Etapa | O que mudou |
 |-------|-------------|
@@ -741,10 +807,11 @@ Os escopos usados nesses testes estão na pasta [`exemplos/`](exemplos/), pronto
 | Fases 1 e 2 | Código reorganizado em núcleo e modalidades; histórico em SQLite, fila em segundo plano, senhas no cofre local, tokens da IA na tela |
 | API REST (Fase 3) | Testes de API a partir do OpenAPI/Swagger em Robot e pytest, com trava de ambiente de teste e checagem opcional com Schemathesis; senhas e tokens retirados também do `output.xml`/`log.html` do Robot |
 | OrangeHRM | Seletores por texto visível exato (`:text-is`), só elementos visíveis; menus dropdown (como o do usuário) mapeados ao clicar; login espera a tela de login sumir (até 20s) e o Robot insiste nas verificações por até 10s |
+| Mobile Android (Fase 4) | Testes de app Android pelo Appium (emulador ou celular) em Robot e pytest: exploração das telas com prints, login, caminhos até telas que dependem de estado, navegação entre telas posta pelo código; o Web Testaí liga o emulador e sobe o Appium sozinho |
 
 ---
 
-## 18. Tecnologias
+## 19. Tecnologias
 
 | Tecnologia | Versão | Uso |
 |------------|--------|-----|
@@ -756,6 +823,7 @@ Os escopos usados nesses testes estão na pasta [`exemplos/`](exemplos/), pronto
 | Schemathesis | 4+ (opcional) | Checagem extra de contrato da API |
 | Cypress | 13+ (opcional) | Execução dos testes Cypress |
 | Google Gemini (3.5 Flash por padrão) | — | Planejamento dos cenários (JSON com schema) |
+| Appium + UiAutomator2, AppiumLibrary, Appium-Python-Client | 2+ / 3.0+ / 4.0+ | Testes de app Android (opcional) |
 | Streamlit | 1.40+ | Interface web |
 | PyYAML, BeautifulSoup4, Rich | — | Escopo, fallback de HTML, saída no terminal |
 

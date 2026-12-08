@@ -64,7 +64,8 @@ footer{color:#8A94AD;font-size:.8rem;margin-top:30px}
 
 def nome_framework(framework: str) -> str:
     from modalidades.api.geradores.comum import FRAMEWORKS as API
-    return {**API, **FRAMEWORKS}.get(framework, {"nome": framework})["nome"]
+    from modalidades.mobile.geradores.comum import FRAMEWORKS as MOBILE
+    return {**MOBILE, **API, **FRAMEWORKS}.get(framework, {"nome": framework})["nome"]
 
 
 def _img(path: Path) -> str:
@@ -90,7 +91,10 @@ ACAO_TXT = {"abrir": "abrir", "login": "fazer login", "clicar": "clicar em", "pr
             "requisitar": "requisitar", "autenticar": "autenticar com", "guardar_como": "guardar",
             "verificar_status": "verificar status", "verificar_campo": "verificar o campo",
             "verificar_header": "verificar o cabeçalho", "verificar_schema": "verificar o contrato (schema)",
-            "verificar_tempo": "verificar tempo máximo (ms)"}
+            "verificar_tempo": "verificar tempo máximo (ms)",
+            # Mobile
+            "tocar": "tocar em", "voltar": "voltar", "rolar_ate": "rolar até",
+            "verificar_sem_texto": "verificar que NÃO aparece", "verificar_tela": "verificar que abriu a tela"}
 
 
 def _step_txt(p: dict, nomes: dict) -> str:
@@ -104,6 +108,8 @@ def _step_txt(p: dict, nomes: dict) -> str:
                 + (f" = {html.escape(p['valor'])}" if p.get("valor") else ""))
     if p.get("acao") == "autenticar":
         return f"<code>{acao}</code> ${{{html.escape(p.get('variavel', ''))}}}"
+    if p.get("acao") == "verificar_tela":
+        return f"<code>{acao}</code> {html.escape(nomes.get(p.get('valor', ''), p.get('valor', '')))}"
     uid = p.get("elemento", "") or ""
     el = html.escape(f'"{nomes[uid]}"' if uid in nomes else uid)
     val = p.get("valor")
@@ -129,13 +135,19 @@ def build_report(run_dir: Path, framework: str) -> Path | None:
     if (run_dir / "operacoes.json").exists():      # API: OP3 -> "POST /itens"
         for o in json.loads((run_dir / "operacoes.json").read_text(encoding="utf-8")).get("operacoes", []):
             nomes[o["uid"]] = f"{o['metodo']} {o['caminho']}"
+    if (run_dir / "telas.json").exists():          # Mobile: M12 -> "Add to cart"; T3 -> "T3 (Login)"
+        app = json.loads((run_dir / "telas.json").read_text(encoding="utf-8"))
+        for e in app.get("elementos", []):
+            nomes[e["uid"]] = (e.get("rotulo", "") + (f" de {e['item']}" if e.get("item") else ""))[:50]
+        for t in app.get("telas", []):
+            nomes[t["id"]] = f"{t['id']} ({t['titulo']})"
     scope_url, objetivo = "", ""
     if (run_dir / "escopo.yaml").exists():
         import yaml
         sc = yaml.safe_load((run_dir / "escopo.yaml").read_text(encoding="utf-8")) or {}
         scope_url, objetivo = sc.get("url", ""), sc.get("objetivo", "")
 
-    shots = sorted(run_dir.rglob("*.png"))
+    shots = sorted(p for p in run_dir.rglob("*.png") if p.parent.name != "telas")   # telas/: prints do mapeamento
     used = set()
     ok = sum(r["passou"] for r in res)
     pct = round(100 * ok / len(res))

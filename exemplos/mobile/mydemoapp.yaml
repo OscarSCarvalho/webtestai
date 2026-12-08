@@ -1,0 +1,35 @@
+# My Demo App (Sauce Labs) — app Android de demonstração: catálogo, carrinho e login
+# Cobre: login válido, bloqueado e sem usuário, produto no carrinho, carrinho e checkout pedindo login
+#
+# 1. Baixe o app (uma vez) para webtestai/dados/apps/ (a pasta fica fora do Git):
+#    curl -L -o webtestai/dados/apps/mda-2.3.0-27.apk https://github.com/saucelabs/my-demo-app-android/releases/download/2.3.0/mda-2.3.0-27.apk
+# 2. Ligue o emulador (ou conecte o celular) e deixe o Appium instalado (o Web Testaí sobe ele sozinho).
+# 3. Na interface: escolha "Mobile" no topo do formulário e carregue este arquivo em Escopo salvo.
+#    Na linha de comando: python main.py --escopo exemplos/mobile/mydemoapp.yaml --framework pytest
+
+modalidade: mobile
+app: dados/apps/mda-2.3.0-27.apk
+objetivo: Loja de demonstração para Android. Validar o login (válido, bloqueado e sem usuário),
+  o produto no carrinho e o início do checkout.
+fluxos:
+- Login com o usuário e a senha do escopo deve voltar ao catálogo (texto "Products") e o menu deve mostrar "Log Out"
+- Login com o usuário alice@example.com e a senha 10203040 deve mostrar "Sorry this user has been locked out."
+- Tocar em Login sem preencher usuário e senha deve mostrar "Username is required"
+- Abrir o produto Sauce Labs Backpack e tocar em Add to cart deve mostrar 1 no ícone do carrinho
+- Com o Sauce Labs Backpack no carrinho, abrir o carrinho deve mostrar "My Cart" e o produto
+- No carrinho com um produto, tocar em Proceed To Checkout sem estar logado deve abrir a tela de login
+fora_do_escopo:
+- WebView, QR Code Scanner, Geo Location, Drawing, FingerPrint, Virtual USB
+- Avaliação com estrelas
+- Ordenação de produtos
+# Telas que só existem com algum estado: toques pelos textos, a partir do app recém-aberto
+caminhos_extras:
+- Sauce Labs Backpack > Add to cart > View cart > Proceed To Checkout
+login:
+  usuario: bod@example.com
+  senha: '10203040'
+max_cenarios: 8
+# Aparelho (opcional): sem isto, usa o Appium local e o aparelho ligado no adb
+aparelho:
+  plataforma: android
+  avd: WebTestai_API33

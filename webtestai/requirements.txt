@@ -14,3 +14,6 @@ robotframework-requests>=0.9
 httpx>=0.27
 jsonschema>=4.0
 # schemathesis   (opcional: checagem extra de contrato da API; pip install schemathesis)
+# Mobile Android (Fase 4); além disso: Android SDK (adb), Node.js e Appium com o driver uiautomator2
+robotframework-appiumlibrary>=3.0
+Appium-Python-Client>=4.0

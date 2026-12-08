@@ -15,9 +15,7 @@ import json
 import shutil
 import zipfile
 import subprocess
-from datetime import datetime
 from pathlib import Path
-from urllib.parse import urlparse
 
 import yaml
 import streamlit as st
@@ -30,6 +28,7 @@ sys.path.insert(0, str(PKG))
 from dotenv import dotenv_values  # noqa: E402
 from modalidades.web.geradores import FRAMEWORKS as FW_WEB  # noqa: E402
 from modalidades.api.geradores import FRAMEWORKS as FW_API  # noqa: E402
+from modalidades.mobile.geradores import FRAMEWORKS as FW_MOBILE  # noqa: E402
 from nucleo.orquestrador import MODALIDADES, modalidade_da_pasta  # noqa: E402
 from nucleo.relatorio import nome_framework  # noqa: E402
 from core.scope import load_default_massa, save_default_massa, reset_default_massa, massa_key  # noqa: E402
@@ -142,8 +141,12 @@ FORM_DEFAULTS = {"url": "", "objetivo": "", "fluxos": "", "fora": "", "extras": 
                  "login_user": "", "login_pass": "", "max_cenarios": 8,
                  # API
                  "openapi": "", "auth_tipo": "nenhuma", "auth_valor": "", "auth_nome": "X-API-Key",
-                 "auth_onde": "header", "auth_usuario": "", "ambiente_teste": False}
-MOD_NOMES = {"web": "Site (Web)", "api": "API REST"}
+                 "auth_onde": "header", "auth_usuario": "", "ambiente_teste": False,
+                 # Mobile
+                 "app_apk": "", "app_pacote": "", "caminhos": "", "avd": "", "appium_url": ""}
+MOD_NOMES = {"web": "Site (Web)", "api": "API REST", "mobile": "App Android"}
+FW_DE = {"web": FW_WEB, "api": FW_API, "mobile": FW_MOBILE}
+TIPO_TXT = {"web": "Web", "api": "API", "mobile": "Mobile"}
 AUTH_TIPOS = {"nenhuma": "Nenhuma (ou login pelo próprio fluxo)", "bearer": "Token Bearer",
               "api_key": "Chave de API", "basic": "Usuário e senha (Basic)"}
 RUN_DEFAULTS = {"run_dir": None, "plan": None, "ran": False, "plan_fw": None, "ran_fw": None, "exec_id": None}
@@ -187,7 +190,11 @@ if _up is not None:
         "max_cenarios": int(_up.get("max_cenarios") or 8)})
     _auth = _up.get("autenticacao") or {}
     st.session_state.update({
-        "modalidade": "api" if _up.get("modalidade") == "api" else "web",
+        "modalidade": _up.get("modalidade") if _up.get("modalidade") in MOD_NOMES else "web",
+        "app_apk": str(_up.get("app") or ""), "app_pacote": str(_up.get("pacote") or ""),
+        "caminhos": "\n".join(_up.get("caminhos_extras") or []),
+        "avd": str((_up.get("aparelho") or {}).get("avd") or ""),
+        "appium_url": str((_up.get("aparelho") or {}).get("appium") or ""),
         "openapi": str(_up.get("openapi") or ""), "ambiente_teste": bool(_up.get("ambiente_de_teste")),
         "auth_tipo": _auth.get("tipo") if _auth.get("tipo") in AUTH_TIPOS else "nenhuma",
         "auth_valor": str(_auth.get("token") or _auth.get("valor") or _auth.get("senha") or ""),
@@ -244,10 +251,8 @@ def lines(text: str) -> list:
 
 
 def new_run_dir(url: str) -> Path:
-    domain = urlparse(url).netloc.replace(".", "_").replace(":", "_") or "local"
-    d = REPORTS / f"{domain}_{datetime.now().strftime('%Y%m%d_%H%M%S')}"
-    d.mkdir(parents=True, exist_ok=True)
-    return d
+    from nucleo.orquestrador import pasta_da_execucao     # mesmo nome de pasta da linha de comando
+    return pasta_da_execucao(url)
 
 
 def run_streaming(cmd: list, box, cwd: Path = ROOT, env: dict | None = None, log_path: Path | None = None) -> int:
@@ -266,6 +271,12 @@ def run_streaming(cmd: list, box, cwd: Path = ROOT, env: dict | None = None, log
     if log_path:
         Path(log_path).write_text("".join(full), encoding="utf-8")
     return proc.returncode
+
+
+@st.cache_data(ttl=60, show_spinner=False)
+def lista_avds() -> list:
+    from modalidades.mobile.aparelho import avds
+    return avds()
 
 
 def api_key_env() -> dict:
@@ -288,6 +299,18 @@ def build_scope() -> dict:
     massa = rows_to_massa(s.get("massa_editado") or s.massa)
     if massa:
         scope["massa_de_dados"] = massa
+    if s.modalidade == "mobile":
+        scope.pop("paginas_extras", None)
+        scope.update({"modalidade": "mobile", "url": s.app_apk.strip() or s.app_pacote.strip()})
+        if s.app_apk.strip():
+            scope["app"] = s.app_apk.strip()
+        if s.app_pacote.strip():
+            scope["pacote"] = s.app_pacote.strip()
+        if lines(s.caminhos):
+            scope["caminhos_extras"] = lines(s.caminhos)
+        aparelho = {"plataforma": "android", "avd": s.avd, "appium": s.appium_url.strip()}
+        if any(aparelho[k] for k in ("avd", "appium")):
+            scope["aparelho"] = {k: v for k, v in aparelho.items() if v}
     if s.modalidade == "api":
         scope.pop("paginas_extras", None)
         scope.pop("login", None)
@@ -392,16 +415,18 @@ with st.sidebar:
     if st.session_state.get("modalidade") not in MOD_NOMES:      # clicar de novo no botão desmarca
         st.session_state["modalidade"] = "web"
     MODALIDADE = st.session_state.modalidade
-    FRAMEWORKS = FW_API if MODALIDADE == "api" else FW_WEB
+    FRAMEWORKS = FW_DE[MODALIDADE]
     SHORT = {"robot": "Robot", "playwright": "Playwright", "cypress": "Cypress", "pytest": "pytest"}
     fw = st.segmented_control("Framework", list(FRAMEWORKS), default="robot", key=f"fw_{MODALIDADE}",
                               format_func=lambda k: SHORT[k], label_visibility="collapsed") or "robot"
     from modalidades.web.motor import cypress_installed
     FW_NOTES = {
         "robot": ("Robot Framework: gera `api.robot` com RequestsLibrary e roda aqui." if MODALIDADE == "api" else
-                  "Robot Framework: gera `.robot` com Browser Library e roda aqui."),
+                  "Robot Framework: gera `mobile.robot` com AppiumLibrary e roda no aparelho." if MODALIDADE == "mobile"
+                  else "Robot Framework: gera `.robot` com Browser Library e roda aqui."),
         "playwright": "Gera testes Python (pytest) e roda aqui.",
-        "pytest": "Gera `test_api.py` (pytest + httpx) e roda aqui.",
+        "pytest": ("Gera `test_mobile.py` (pytest + Appium) e roda no aparelho." if MODALIDADE == "mobile" else
+                   "Gera `test_api.py` (pytest + httpx) e roda aqui."),
         "cypress": ("Gera `cenarios.cy.js` e roda aqui." if cypress_installed() else
                     "Gera `cenarios.cy.js`. Para rodar aqui, instale uma vez: "
                     "`cd webtestai/cypress_runner && npm install`"),
@@ -425,6 +450,11 @@ with st.sidebar:
                                            "(Devagar = 0,5s, Bem devagar = 1s, Passo a passo = 2s). "
                                            "Só vale com o navegador visível.")
         slowmo = VELOCIDADES[velocidade] if headed else 0
+    elif MODALIDADE == "mobile":                 # o aparelho (emulador) já fica visível
+        VELOCIDADES = {"Normal": 0, "Devagar": 500, "Bem devagar": 1000, "Passo a passo": 2000}
+        velocidade = st.select_slider("Velocidade no aparelho", options=list(VELOCIDADES), value="Normal",
+                                      help="Pausa entre cada ação para acompanhar o teste no emulador ou no celular.")
+        slowmo = VELOCIDADES[velocidade]
     st.number_input("Máximo de cenários", 1, 30, key="max_cenarios")
 
     st.markdown("### Escopo salvo")
@@ -499,7 +529,7 @@ if VISAO == "Histórico":
         return f"#{e['id']} · {quando} · {e['projeto'] or '-'} · {nome_framework(e['framework'])}"
 
     st.dataframe([{"#": e["id"], "Data": (e["criado_em"] or "").replace("T", " ")[:16], "Site": e["projeto"] or "-",
-                   "Tipo": "API" if e.get("modalidade") == "api" else "Web",
+                   "Tipo": TIPO_TXT.get(e.get("modalidade"), "Web"),
                    "Framework": nome_framework(e["framework"]), "Status": STATUS_TXT.get(e["status"], e["status"]),
                    "Passou": f"{e['passou']}/{e['total']}" if e["total"] else "-",
                    "Tokens IA": (e["tokens_entrada"] or 0) + (e["tokens_saida"] or 0)} for e in execs],
@@ -552,6 +582,27 @@ def checar_ambiente() -> list:
     tem_st = _iu.find_spec("schemathesis") is not None
     out.append(("Schemathesis (checagem de contrato da API)", tem_st,
                 "Pronto" if tem_st else "Opcional: pip install schemathesis"))
+    from modalidades.mobile import aparelho as _ap
+    falta_mob = [p for m, p in (("appium", "Appium-Python-Client"), ("AppiumLibrary", "robotframework-appiumlibrary"))
+                 if _iu.find_spec(m) is None]
+    out.append(("Testes Mobile (bibliotecas)", not falta_mob,
+                "Pronto (AppiumLibrary, Appium-Python-Client)" if not falta_mob else f"Rode: pip install {' '.join(falta_mob)}"))
+    out.append(("Android SDK (adb)", bool(_ap.adb()), _ap.adb() or
+                "Opcional, para Mobile: instale o Android Studio e defina ANDROID_HOME"))
+    no_ar = _ap.appium_pronto()
+    if no_ar:
+        out.append(("Appium", True, "No ar em " + _ap.APPIUM_PADRAO))
+    elif _ap.appium_exe():
+        tem_drv = _ap.driver_uiautomator2()
+        out.append(("Appium", tem_drv, "Instalado; o Web Testaí sobe sozinho ao testar" if tem_drv else
+                    "Falta o driver do Android: appium driver install uiautomator2"))
+    else:
+        out.append(("Appium", False, "Opcional, para Mobile: npm install -g appium && appium driver install uiautomator2"))
+    if _ap.adb():
+        ligados = _ap.aparelhos()
+        out.append(("Aparelho Android", bool(ligados), ", ".join(ligados) + " ligado(s)" if ligados else
+                    "Nenhum ligado. " + (f"Emuladores: {', '.join(_ap.avds())} (use Ligar emulador abaixo)"
+                                         if _ap.avds() else "Crie um emulador no Android Studio ou conecte o celular")))
     out.append(("Chave do Gemini", has_key(), "Configurada" if has_key() else
                 "Sem chave a ferramenta faz só smoke test. Coloque em config/.env ou na barra lateral"))
     try:
@@ -572,6 +623,15 @@ if VISAO == "Ambiente":
             st.session_state["_ambiente"] = checar_ambiente()
     for item, ok, det in st.session_state.get("_ambiente", []):
         (st.success if ok else st.warning)(f"**{item}**: {det}", icon=":material/check_circle:" if ok else ":material/error:")
+    from modalidades.mobile import aparelho as _ap
+    if _ap.adb() and not _ap.aparelhos() and lista_avds():
+        e1, e2 = st.columns([3, 2], vertical_alignment="bottom")
+        qual = e1.selectbox("Emulador Android", lista_avds())
+        if e2.button("Ligar emulador", icon=":material/smartphone:", use_container_width=True):
+            with st.spinner(f"Ligando {qual} (pode levar alguns minutos)..."):
+                ok = _ap.ligar_emulador(qual)
+            (st.success if ok else st.error)("Emulador pronto." if ok else "O emulador não terminou de ligar. "
+                                             "Veja webtestai/dados/emulador.log.")
     st.stop()
 
 
@@ -588,7 +648,10 @@ def _trocou_modalidade():
 
 st.segmented_control("Tipo de teste", list(MOD_NOMES), key="modalidade", format_func=MOD_NOMES.get,
                      on_change=_trocou_modalidade, label_visibility="collapsed")
-spec_enviada = None
+spec_enviada = apk_enviado = None
+
+
+
 with st.form("escopo", border=False):
     if MODALIDADE == "api":
         st.text_input("URL base da API *", key="url", placeholder="https://api.minhaempresa.com/v1",
@@ -619,6 +682,40 @@ with st.form("escopo", border=False):
                          format_func={"header": "cabeçalho", "query": "endereço (query)"}.get)
             a5.text_input("Usuário (Basic)", key="auth_usuario")
         with st.expander("Mais opções"):
+            st.text_area("Fora do escopo (o que não testar, um por linha)", key="fora", height=70)
+    elif MODALIDADE == "mobile":
+        c1, c2 = st.columns([3, 2])
+        c1.text_input("App Android (.apk) *", key="app_apk", placeholder="dados/apps/meu-app.apk",
+                      help="Caminho do .apk nesta máquina (relativo à pasta webtestai/ ou completo). "
+                           "Ou envie o arquivo ao lado. Para um app já instalado no aparelho, use o pacote abaixo.")
+        apk_enviado = c2.file_uploader("ou envie o .apk", type=["apk"])
+        st.text_input("Pacote do app já instalado (opcional)", key="app_pacote",
+                      placeholder="com.empresa.app", help="Use no lugar do .apk quando o app já está no aparelho.")
+        st.text_area("Objetivo", key="objetivo", height=70,
+                     placeholder="App da loja. Validar login, catálogo e carrinho.")
+        st.text_area("Fluxos a testar (um por linha)", key="fluxos", height=130,
+                     placeholder="Login com usuário e senha válidos deve abrir o catálogo\n"
+                                 "Login com usuário bloqueado deve mostrar a mensagem de bloqueio\n"
+                                 "Adicionar um produto ao carrinho deve mostrar 1 no ícone do carrinho")
+        c1, c2 = st.columns(2)
+        c1.text_input("Usuário de login (opcional)", key="login_user")
+        c2.text_input("Senha de login (opcional)", key="login_pass", type="password")
+        with st.expander("Aparelho", icon=":material/smartphone:"):
+            st.caption("Sem escolher, usa o aparelho que estiver ligado (emulador ou celular com depuração USB). "
+                       "Escolhendo um emulador, ele é ligado sozinho quando não houver aparelho.")
+            nomes_avd = [""] + lista_avds()
+            if st.session_state.avd not in nomes_avd:
+                nomes_avd.append(st.session_state.avd)
+            a1, a2 = st.columns(2)
+            a1.selectbox("Emulador", nomes_avd, key="avd", format_func=lambda n: n or "o que estiver ligado")
+            a2.text_input("Endereço do Appium", key="appium_url", placeholder="http://127.0.0.1:4723",
+                          help="Vazio = Appium local, que o Web Testaí sobe sozinho.")
+        with st.expander("Mais opções"):
+            st.text_area("Caminhos até telas que dependem de estado (um por linha, toques pelos textos)",
+                         key="caminhos", height=70,
+                         placeholder="Sauce Labs Backpack > Add to cart > View cart > Proceed To Checkout",
+                         help="O mapeamento explora as telas a partir do app recém-aberto. Telas que só existem "
+                              "depois de alguma ação (carrinho com produto, checkout) entram por aqui.")
             st.text_area("Fora do escopo (o que não testar, um por linha)", key="fora", height=70)
     else:
         st.text_input("URL do sistema *", key="url", placeholder="https://www.saucedemo.com")
@@ -668,8 +765,21 @@ if restaurar_massa:
     st.toast("Massa original restaurada", icon=":material/restart_alt:")
     st.rerun()
 
+if gerar and MODALIDADE == "mobile":
+    if apk_enviado is not None:                      # .apk enviado: fica em dados/apps (fora do Git)
+        destino = PKG / "dados" / "apps" / Path(apk_enviado.name).name
+        destino.parent.mkdir(parents=True, exist_ok=True)
+        destino.write_bytes(apk_enviado.getvalue())
+        st.session_state.app_apk = str(destino.relative_to(PKG)).replace("\\", "/")
+    if not (st.session_state.app_apk.strip() or st.session_state.app_pacote.strip()):
+        st.error("Informe o app: o caminho do .apk, envie o arquivo ou o pacote de um app já instalado.")
+        st.stop()
+    from modalidades.mobile.aparelho import caminho_app
+    if st.session_state.app_apk.strip() and not Path(caminho_app({"app": st.session_state.app_apk.strip()})).exists():
+        st.error(f"Arquivo não encontrado: {caminho_app({'app': st.session_state.app_apk.strip()})}")
+        st.stop()
 if gerar:
-    if not st.session_state.url.strip().startswith(("http://", "https://")):
+    if MODALIDADE != "mobile" and not st.session_state.url.strip().startswith(("http://", "https://")):
         st.error("Informe a URL completa, começando com http:// ou https://")
         st.stop()
     if MODALIDADE == "api" and not (st.session_state.openapi.strip() or spec_enviada):
@@ -677,7 +787,8 @@ if gerar:
         st.stop()
     if usar_ia and not has_key():
         st.info("Sem chave do Gemini: será gerado só um smoke test "
-                + ("(consultas GET sem parâmetro). " if MODALIDADE == "api" else "(carregamento + menu). ")
+                + ("(consultas GET sem parâmetro). " if MODALIDADE == "api" else
+                   "(o app abre e as telas principais). " if MODALIDADE == "mobile" else "(carregamento + menu). ")
                 + "Coloque a chave na barra lateral para a IA seguir os seus fluxos.")
     elif usar_ia and not st.session_state.fluxos.strip():
         st.warning("Sem fluxos, a IA faz só um smoke test. Para testes melhores, descreva os fluxos.")
@@ -697,7 +808,8 @@ if gerar:
         cmd.append("--no-ai")
 
     with st.status("Lendo o OpenAPI e planejando os cenários..." if MODALIDADE == "api" else
-                   "Mapeando o site e planejando os cenários...", expanded=True) as status:
+                   "Abrindo o app no aparelho, explorando as telas e planejando (alguns minutos)..."
+                   if MODALIDADE == "mobile" else "Mapeando o site e planejando os cenários...", expanded=True) as status:
         code = run_streaming(cmd, st.empty(), env=api_key_env())
         if code == 0 and (run_dir / "plano.json").exists() and test_file(run_dir, fw).exists():
             status.update(label="Plano pronto", state="complete", expanded=False)
@@ -767,6 +879,17 @@ if plan:
             st.code(tf.read_text(encoding="utf-8"), language=lang)
             st.download_button(f"Baixar {tf.name}", tf.read_bytes(), file_name=tf.name, icon=":material/code:")
 
+    prints = sorted((run_dir / "telas").glob("T*.png"), key=lambda p: int(p.stem[1:]) if p.stem[1:].isdigit() else 0)
+    if prints:                                            # Mobile: o que o mapeamento viu no aparelho
+        titulos = {}
+        if (run_dir / "telas.json").exists():
+            titulos = {t["id"]: t["titulo"] for t in
+                       json.loads((run_dir / "telas.json").read_text(encoding="utf-8")).get("telas", [])}
+        with st.expander(f"Telas mapeadas no aparelho ({len(prints)})", icon=":material/smartphone:"):
+            for linha in range(0, len(prints), 4):
+                cols = st.columns(4)
+                for col, img in zip(cols, prints[linha:linha + 4]):
+                    col.image(str(img), caption=f"{img.stem} · {titulos.get(img.stem, '')}", use_container_width=True)
     for nc in plan.get("nao_cobertos", []):
         st.warning(f"**Não coberto:** {nc['fluxo']} — {nc['motivo']}")
     for aviso in plan.get("avisos", []):
@@ -792,7 +915,11 @@ if plan:
                 contrato = st.checkbox("Também fazer a checagem extra de contrato (Schemathesis, sem IA)",
                                        help="Gera muitas requisições a partir do OpenAPI e confere as respostas. "
                                             "Sem ambiente de teste, só consultas (GET). Leva até 1 minuto a mais.")
-        if run is None and MODALIDADE == "api":
+        if MODALIDADE == "mobile" and run is None:
+            from modalidades.mobile.motor import faltando as falta_mobile
+            st.warning(f"Para rodar testes Mobile em {FRAMEWORKS[fw]['nome']}, instale uma vez: "
+                       f"`pip install {' '.join(falta_mobile(fw))}` e reinicie a interface.", icon=":material/info:")
+        if run is None and MODALIDADE in ("api", "mobile"):
             pass
         elif run is None:
             st.info("O arquivo Cypress está pronto para baixar. Para rodar aqui, instale o Cypress uma vez "

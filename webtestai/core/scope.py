@@ -125,6 +125,22 @@ def load_scope(path: Optional[str], url: Optional[str] = None) -> dict:
             "ambiente_de_teste": bool(data.get("ambiente_de_teste")),
         })
 
+    # Modalidade Mobile (Fase 4): o app (apk ou pacote instalado) e o aparelho onde ele roda.
+    if (data.get("modalidade") or "web") == "mobile":
+        scope.pop("paginas_extras", None)
+        scope.update({
+            "modalidade": "mobile",
+            "app": str(data.get("app") or ""),
+            "pacote": str(data.get("pacote") or ""),
+            "atividade": str(data.get("atividade") or ""),
+            "aparelho": data.get("aparelho") or None,
+            # toques pelos textos para chegar a telas que dependem de estado ("Produto > Add to cart > Carrinho")
+            "caminhos_extras": [str(c) for c in data.get("caminhos_extras") or []],
+        })
+        scope["url"] = scope["url"] or scope["app"] or scope["pacote"]
+        if not scope["url"]:
+            raise ValueError("Informe o app (campo 'app' com o .apk ou 'pacote' de um app já instalado)")
+
     if not scope["url"]:
         raise ValueError("Informe a URL (na linha de comando ou no campo 'url' do escopo.yaml)")
     return scope

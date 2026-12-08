@@ -4,7 +4,7 @@
 
 ## Arquitetura (Fases 1, 2 e 3)
 
-Um núcleo único e modalidades com o mesmo contrato. Hoje existem **Web** (`modalidades/web/`) e **API REST** (`modalidades/api/`); Mobile entra como mais uma pasta, sem mexer no núcleo. O escopo diz qual é (`modalidade: api`; sem o campo, é Web) e `nucleo/orquestrador.MODALIDADES` escolhe.
+Um núcleo único e modalidades com o mesmo contrato. Hoje existem **Web** (`modalidades/web/`), **API REST** (`modalidades/api/`) e **Mobile Android** (`modalidades/mobile/`). O escopo diz qual é (`modalidade: api` ou `modalidade: mobile`; sem o campo, é Web) e `nucleo/orquestrador.MODALIDADES` escolhe.
 
 ```
 escopo → nucleo/orquestrador.executar()
@@ -21,6 +21,8 @@ A IA só **planeja** (`plano.json`), citando elementos pelo `uid`. Todo o resto 
 **Fase 2 (armazenamento):** a interface não roda mais o teste dentro dela. *Rodar* chama `nucleo/fila.enfileirar()`, que grava o pedido no banco (`nucleo/armazenamento.py`, SQLite em `dados/webtestai.db`) e sobe `trabalhador.py` em segundo plano (sem janela no Windows). O trabalhador pega um pedido por vez, grava `execucao.log` enquanto roda, monta o relatório e salva os resultados e os tokens no banco. A tela só lê o status e o log. O status fica no banco: `na_fila`, `rodando`, `concluida`, `falhou`, `cancelada`. Execuções presas em `rodando` (computador desligou) viram `falhou` na próxima vez que a tela abre.
 
 **API (Fase 3):** `modalidades/api/mapeador.py` lê o OpenAPI 3.x ou Swagger 2.0 (arquivo ou URL), resolve os `$ref` e devolve as operações num formato único (`OP1`, `OP2`...) que vai para `operacoes.json`. A IA planeja com as ações de `modalidades/api/catalogo.py` (`requisitar`, `guardar_como`, `autenticar`, `verificar_*`). `validador.py` descarta operação inexistente, variável antes de guardada, cenário sem verificação e, sem `ambiente_de_teste: true`, POST/PUT/PATCH/DELETE. Os geradores escrevem `api.robot` (RequestsLibrary) ou `test_api.py` (httpx), os dois usando `apoio_api.py` (copiado para a pasta do teste) e `contratos.json` (schemas das respostas). Cada modalidade expõe `regenerar()` e `motor.comando()`, que a fila usa sem saber qual é.
+
+**Mobile (Fase 4):** `modalidades/mobile/aparelho.py` monta as capabilities do Appium (UiAutomator2, `noReset: false`: cada sessão começa com o app limpo), acha o SDK por `ANDROID_HOME`, liga o emulador do escopo (`aparelho.avd`) e sobe o Appium local quando ele não está no ar. `tela.py` lê o XML da tela sem aparelho (testável com os XML de `tests/regressao_mobile/telas/`): só elementos visíveis e não encobertos, cada um com um localizador único (accessibility_id > resource-id > texto exato > item de lista > posição, este marcado como frágil). `mapeador.py` explora a partir da tela inicial (`Explorador`: toca primeiro no que combina com o escopo, evita botões perigosos, guarda o caminho de toques até cada tela), segue `caminhos_extras` e faz o login; tudo vai para `telas.json` e os prints para `telas/T*.png`. A IA cita telas (`T3`) e elementos (`M12`); `validador.final_steps()` põe os toques que faltam pelo grafo *elemento → leva_a → tela*. Os geradores escrevem `mobile.robot` (AppiumLibrary) ou `test_mobile.py` (Appium-Python-Client + `apoio_mobile.py`); os dois fecham avisos do sistema e rolam até achar o elemento.
 
 **Segredos:** `nucleo/segredos.py`. Ao gravar o `escopo.yaml` de uma execução, `proteger_escopo()` move a senha do login para `config/segredos.yaml` (fora do Git) e deixa a referência `${SEGREDO:nome}`. `core/scope.load_scope()` resolve a referência só em memória. Os geradores nunca escrevem a senha: leem `WEBTESTAI_LOGIN_SENHA` (Cypress: `CYPRESS_WEBTESTAI_LOGIN_SENHA`), que `motor.env_segredos()` preenche ao rodar. Na API, o token/chave/senha de `autenticacao` vai para o cofre do mesmo jeito e chega aos testes por `WEBTESTAI_API_SEGREDO`. Depois de cada execução, `limpar_saidas()` troca os segredos por `******` no `output.xml`, `junit.xml`, `execucao.log` e `schemathesis.log` e refaz o `log.html`/`report.html` do Robot (o Robot grava o texto digitado e os cabeçalhos enviados). Para vender, só `segredos.py` e `armazenamento.py` mudam (cofre e banco de servidor); a coluna `dono` já existe.
 
@@ -70,6 +72,12 @@ A interface (`streamlit run app.py`, na raiz) chama este `main.py` com `--saida`
 | API: validações do plano | `modalidades/api/validador.py` → `_validar_cenario()` |
 | API: verificações nos testes gerados | `modalidades/api/apoio_api.py` (vale para Robot e pytest) |
 | API: como roda / Schemathesis | `modalidades/api/motor.py` → `build_run()`, `comando_contrato()` |
+| Mobile: capabilities, emulador, Appium | `modalidades/mobile/aparelho.py` → `capabilities()`, `ligar_emulador()`, `garantir_appium()` |
+| Mobile: o que vira elemento e qual localizador | `modalidades/mobile/tela.py` → `ler_tela()` |
+| Mobile: exploração das telas (limites, botões evitados) | `modalidades/mobile/mapeador.py` → `MAX_TELAS`, `PROFUNDIDADE`, `TEMPO_MAX_S`, `PERIGOSOS`, `Explorador` |
+| Mobile: regras da IA / ações do plano | `modalidades/mobile/catalogo.py` → `SYSTEM_PROMPT`, `ACOES` (e o passo em `geradores/robot.py` e `geradores/pytest_mobile.py`) |
+| Mobile: validações e navegação automática | `modalidades/mobile/validador.py` → `validate_plan()`, `final_steps()` |
+| Mobile: esperas, rolagem e avisos nos testes pytest | `modalidades/mobile/apoio_mobile.py` |
 | Trocar modelo, temperatura, esperas, bloqueio de anúncios | `config/.env` (lido em `config/settings.py`) |
 
 ## Módulos
@@ -97,6 +105,13 @@ A interface (`streamlit run app.py`, na raiz) chama este `main.py` com `--saida`
 | `modalidades/api/validador.py` | `validate_plan()`, `default_plan()` (sem IA: GETs sem parâmetro) |
 | `modalidades/api/geradores/` | `build_tests()`, `regenerate()`, `FRAMEWORKS` (`robot`, `pytest`); `comum.py` (`requisicao()`, `nomes_de_teste()`) |
 | `modalidades/api/motor.py` | `validate()`, `build_run()`, `execute_any()`, `faltando()`, `rodar_contrato()` (Schemathesis) |
+| `modalidades/mobile/aparelho.py` | `perfil()`, `capabilities()`, `caminho_app()`, `aparelhos()`, `avds()`, `ligar_emulador()`, `garantir_appium()`, `pendencias()` |
+| `modalidades/mobile/tela.py` | `ler_tela(xml)` → `{assinatura, titulo, elementos}`; `dialogo_do_sistema()` |
+| `modalidades/mobile/mapeador.py` | `mapear(escopo)` → `{pacote, telas, elementos, login}` (vai para `telas.json`), `Explorador`, `salvar_prints()` |
+| `modalidades/mobile/catalogo.py` | `ACOES`, `SYSTEM_PROMPT`, `PLANO_SCHEMA`, `conteudo_ia()` |
+| `modalidades/mobile/validador.py` | `Mapa` (grafo de telas), `validate_plan()`, `final_steps()` |
+| `modalidades/mobile/geradores/` | `build_tests()`, `regenerate()`, `FRAMEWORKS` (`robot`, `pytest`); `comum.py` (`plano_pronto()`, `marcas()`) |
+| `modalidades/mobile/motor.py` | `preparar()` (Appium e aparelho no ar), `validate()`, `build_run()`, `execute_any()`, `faltando()` |
 | `modules/reporter.py` | `save_elements_json()`, `print_summary()`, `open_report()` |
 | `core/models.py` | `WebElement` (`best_locator()`, `for_ai()`), `PageScrapeResult` (`by_uid()`, `to_dict()`) |
 | `core/scope.py` | `load_scope(path, url)`: escopo + massa de dados (`${LOGIN}`/`${SENHA}` = sempre as credenciais do login). `load_default_massa` / `save_default_massa` / `reset_default_massa` cuidam de `config/massa.yaml`; `massa_key` normaliza o nome do campo |
