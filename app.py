@@ -359,12 +359,14 @@ def zip_run(run_dir: Path) -> bytes:
     return buf.getvalue()
 
 
-def passo_txt(p: dict) -> str:
-    """Um passo do plano em texto (Web: elemento; API: operação e campos)."""
+def passo_txt(p: dict, nomes: dict | None = None) -> str:
+    """Um passo do plano em texto (Web: elemento; API: operação e campos).
+    nomes: uid/tela -> nome legível (Mobile: 'M47' -> 'Log In', 'T6' -> 'Login')."""
+    nomes = nomes or {}
     partes = [f"`{p['acao']}`"]
     for k in ("operacao", "elemento", "campo"):
         if p.get(k):
-            partes.append(str(p[k]))
+            partes.append(f"{p[k]} ({nomes[p[k]]})" if p[k] in nomes else str(p[k]))
     if p.get("parametros"):
         partes.append(", ".join(f"{x['nome']}={x['valor']}" for x in p["parametros"]))
     if p.get("corpo"):
@@ -372,8 +374,21 @@ def passo_txt(p: dict) -> str:
     if p.get("variavel"):
         partes.append(f"→ ${{{p['variavel']}}}")
     if p.get("valor"):
-        partes.append(f"→ {p['valor']}")
+        v = p["valor"]
+        partes.append(f"→ {v} ({nomes[v]})" if p["acao"] == "verificar_tela" and v in nomes else f"→ {v}")
     return " ".join(partes)
+
+
+def nomes_mobile(run_dir: Path) -> dict:
+    """Mobile: nome legível de cada elemento e tela do telas.json (vazio nas outras modalidades)."""
+    arq = run_dir / "telas.json"
+    if not arq.exists():
+        return {}
+    app = json.loads(arq.read_text(encoding="utf-8"))
+    nomes = {t["id"]: t["titulo"] for t in app.get("telas", [])}
+    for e in app.get("elementos", []):
+        nomes[e["uid"]] = e["rotulo"] + (f" de {e['item']}" if e.get("item") else "")
+    return nomes
 
 
 def section(n: int, title: str):
@@ -871,9 +886,10 @@ if plan:
         edited = st.data_editor(rows, hide_index=True, use_container_width=True, key="sel",
                                 disabled=["Cenário", "Fluxo do escopo", "Tipo", "Passos"])
         with st.expander("Passos de cada cenário"):
+            nomes = nomes_mobile(run_dir)
             for c in plan["cenarios"]:
                 st.markdown(f"**{c['nome']}**")
-                st.markdown("\n".join(f"{i}. {passo_txt(p)}" for i, p in enumerate(c["passos"], 1)))
+                st.markdown("\n".join(f"{i}. {passo_txt(p, nomes)}" for i, p in enumerate(c["passos"], 1)))
         lang = {"robot": "robotframework", "playwright": "python", "pytest": "python", "cypress": "javascript"}[fw]
         with st.expander(f"Código gerado em {FRAMEWORKS[fw]['nome']} ({tf.name})"):
             st.code(tf.read_text(encoding="utf-8"), language=lang)
@@ -955,7 +971,8 @@ if plan:
                            "Tempo (s)": r["tempo"], "Mensagem": r["mensagem"][:240]} for r in res],
                          hide_index=True, use_container_width=True)
 
-            shots = sorted(run_dir.rglob("*.png"))
+            # telas/ guarda os prints do mapeamento Mobile (aparecem em "Telas mapeadas"), não de falhas
+            shots = sorted(p for p in run_dir.rglob("*.png") if "telas" not in p.relative_to(run_dir).parts[:1])
             if shots:
                 with st.expander(f"Prints das falhas ({len(shots)})", icon=":material/photo_camera:"):
                     for img in shots:
