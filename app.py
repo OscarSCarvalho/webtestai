@@ -934,7 +934,9 @@ if plan:
         if MODALIDADE == "mobile" and run is None:
             from modalidades.mobile.motor import faltando as falta_mobile
             st.warning(f"Para rodar testes Mobile em {FRAMEWORKS[fw]['nome']}, instale uma vez: "
-                       f"`pip install {' '.join(falta_mobile(fw))}` e reinicie a interface.", icon=":material/info:")
+                       f"`pip install {' '.join(falta_mobile(fw))}` e reinicie a interface.\n\n"
+                       f"Python em uso: `{sys.executable}`. Se o projeto tem `.venv`, abra a interface por ele.",
+                       icon=":material/info:")
         if run is None and MODALIDADE in ("api", "mobile"):
             pass
         elif run is None:
