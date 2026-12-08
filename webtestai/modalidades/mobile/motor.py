@@ -6,6 +6,7 @@ WEBTESTAI_LOGIN_SENHA, como na Web.
 import os
 import subprocess
 import sys
+from importlib import metadata
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))   # pasta webtestai/ (rodando como lançador)
@@ -15,14 +16,18 @@ from nucleo.resultados import read_results
 
 
 def faltando(framework: str) -> list:
-    precisa = {"robot": [("AppiumLibrary", "robotframework-appiumlibrary")],
-               "pytest": [("appium", "Appium-Python-Client"), ("pytest", "pytest")]}[framework]
+    """Pacotes ausentes ou velhos demais. Versão velha (ex.: Appium-Python-Client 3 com selenium 4.32, num
+    Python fora do .venv) quebra o Open Application com "'NoneType' object has no attribute 'ca_certs'"."""
+    precisa = {"robot": [("AppiumLibrary", "robotframework-appiumlibrary", 3), ("appium", "Appium-Python-Client", 4)],
+               "pytest": [("appium", "Appium-Python-Client", 4), ("pytest", "pytest", 0)]}[framework]
     out = []
-    for modulo, pacote in precisa:
+    for modulo, pacote, minima in precisa:
         try:
             __import__(modulo)
-        except ImportError:
-            out.append(pacote)
+            if int(metadata.version(pacote).split(".")[0]) < minima:
+                raise ImportError
+        except (ImportError, ValueError):
+            out.append(f'"{pacote}>={minima}"' if minima else pacote)
     return out
 
 
