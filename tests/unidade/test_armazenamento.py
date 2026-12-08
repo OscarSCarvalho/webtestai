@@ -53,6 +53,17 @@ def test_importa_testes_antigos_uma_vez(tmp_path):
     assert (e["framework"], e["status"], e["passou"], e["falhou"]) == ("playwright", "concluida", 1, 1)
 
 
+def test_importa_mobile_com_tipo_framework_e_nome_do_app(tmp_path):
+    p = _pasta(tmp_path, "mda_20261207_210756", com_resultado=True)
+    (p / "test_cenarios.py").unlink()
+    (p / "test_mobile.py").write_text("", encoding="utf-8")
+    (p / "escopo.yaml").write_text(yaml.safe_dump({"url": "dados/apps/mda-2.3.0-27.apk", "modalidade": "mobile"}),
+                                   encoding="utf-8")
+    assert armazenamento.importar_pastas(tmp_path / "reports") == 1
+    e = armazenamento.listar()[0]
+    assert (e["modalidade"], e["framework"], e["projeto"]) == ("mobile", "pytest", "mda-2.3.0-27")
+
+
 def test_execucao_orfa_vira_falhou(tmp_path):
     eid = armazenamento.criar_execucao(_pasta(tmp_path), "robot", {})
     armazenamento.pegar_proxima(pid=2_000_000_000)                    # pid que não existe

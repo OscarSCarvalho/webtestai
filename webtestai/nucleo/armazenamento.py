@@ -64,9 +64,13 @@ def conexao():
 # ── Projetos e escopos ───────────────────────────────────────────────────────
 
 def projeto_da_url(con, url: str) -> int:
-    """Um projeto por site (o domínio é o nome)."""
+    """Um projeto por site (o domínio é o nome). Mobile: o nome do app (mda-2.3.0-27.apk -> mda-2.3.0-27)."""
     from urllib.parse import urlparse
-    nome = urlparse(url or "").netloc or "local"
+    nome = urlparse(url or "").netloc
+    if not nome and url:
+        app = str(url).replace("\\", "/").rsplit("/", 1)[-1]
+        nome = app[:-4] if app.lower().endswith(".apk") else app
+    nome = nome or "local"
     con.execute("INSERT OR IGNORE INTO projetos (nome, url, dono, criado_em) VALUES (?, ?, ?, ?)",
                 (nome, url, DONO, agora()))
     return con.execute("SELECT id FROM projetos WHERE dono = ? AND nome = ?", (DONO, nome)).fetchone()["id"]
@@ -178,16 +182,21 @@ def apagar_da_pasta(pasta: Path):
 def importar_pastas(reports: Path) -> int:
     """Põe no histórico as pastas de reports/ que já têm resultado e ainda não estão no banco."""
     from nucleo.resultados import read_results
+    from nucleo.orquestrador import modalidade_da_pasta
     if not Path(reports).exists():
         return 0
     with conexao() as con:
         conhecidas = {r["pasta"] for r in con.execute("SELECT pasta FROM execucoes")}
     novas = 0
     for pasta in sorted(p for p in Path(reports).iterdir() if p.is_dir() and str(p) not in conhecidas):
+        modalidade = modalidade_da_pasta(pasta)
         fw = "robot" if (pasta / "output.xml").exists() else None
         if fw is None and (pasta / "junit.xml").exists():
-            fw = "cypress" if (pasta / "cenarios.cy.js").exists() and not (pasta / "test_cenarios.py").exists() \
-                else "playwright"
+            if modalidade != "web":                      # API e Mobile: o outro framework é o pytest
+                fw = "pytest"
+            else:
+                fw = "cypress" if (pasta / "cenarios.cy.js").exists() and not (pasta / "test_cenarios.py").exists() \
+                    else "playwright"
         if fw is None:
             continue
         try:
@@ -195,7 +204,7 @@ def importar_pastas(reports: Path) -> int:
         except Exception:
             continue
         quando = datetime.fromtimestamp(pasta.stat().st_mtime).isoformat(timespec="seconds")
-        eid = criar_execucao(pasta, fw, {"importada": True}, status="concluida")
+        eid = criar_execucao(pasta, fw, {"importada": True}, status="concluida", modalidade=modalidade)
         concluir(eid, "concluida", res)
         with conexao() as con:
             con.execute("UPDATE execucoes SET criado_em = ?, iniciado_em = ?, terminado_em = ? WHERE id = ?",

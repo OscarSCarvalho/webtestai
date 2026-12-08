@@ -7,6 +7,7 @@ Assumiu o fluxo que ficava em main.py (Fase 1). As interfaces (linha de comando 
 só chamam executar(); a lógica de cada modalidade fica em modalidades/<nome>/.
 """
 import json
+import re
 from datetime import datetime
 from pathlib import Path
 from urllib.parse import urlparse
@@ -21,23 +22,31 @@ from nucleo.segredos import proteger_escopo
 from ia import adaptador, planejador
 from modalidades.web.modalidade import ModalidadeWeb
 from modalidades.api.modalidade import ModalidadeApi
+from modalidades.mobile.modalidade import ModalidadeMobile
 
-MODALIDADES = {"web": ModalidadeWeb(), "api": ModalidadeApi()}
+MODALIDADES = {"web": ModalidadeWeb(), "api": ModalidadeApi(), "mobile": ModalidadeMobile()}
 
 
 def modalidade_da_pasta(pasta: Path) -> str:
-    """'web' ou 'api', pelo escopo.yaml gravado na pasta do teste."""
+    """'web', 'api' ou 'mobile', pelo escopo.yaml gravado na pasta do teste."""
     arq = Path(pasta) / "escopo.yaml"
     if arq.exists():
         dados = yaml.safe_load(arq.read_text(encoding="utf-8")) or {}
         if dados.get("modalidade") in MODALIDADES:
             return dados["modalidade"]
+    if (Path(pasta) / "telas.json").exists():
+        return "mobile"
     return "api" if (Path(pasta) / "operacoes.json").exists() else "web"
 
 
 def pasta_da_execucao(url: str) -> Path:
     """Cria pasta de relatório com nome: dominio_YYYYMMDD_HHMMSS"""
-    domain = urlparse(url).netloc.replace(".", "_").replace(":", "_") or "local"
+    domain = urlparse(url).netloc.replace(".", "_").replace(":", "_")
+    if not domain and url:            # Mobile: pasta com o nome do app (mda-2.3.0-27, com.empresa.app)
+        nome = str(url).replace("\\", "/")
+        nome = Path(nome).stem if nome.lower().endswith(".apk") else nome
+        domain = re.sub(r"[^A-Za-z0-9_-]+", "_", nome)[:40]
+    domain = domain or "local"
     timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
     report_dir = REPORTS_DIR / f"{domain}_{timestamp}"
     report_dir.mkdir(parents=True, exist_ok=True)
@@ -95,7 +104,7 @@ def executar(url=None, browser=None, headed=False, no_ai=False, only_scrape=Fals
         escopo = str(escopo_padrao)
     scope = load_scope(escopo, url)
     url = scope["url"]
-    mod = MODALIDADES[scope.get("modalidade") or modalidade]      # o escopo diz se é Web ou API
+    mod = MODALIDADES[scope.get("modalidade") or modalidade]      # o escopo diz se é Web, API ou Mobile
     if framework not in mod.frameworks:
         primeiro = next(iter(mod.frameworks))
         logger.warning(f"{framework} não existe para {mod.nome.upper()}: usando {mod.frameworks[primeiro]['nome']}")
