@@ -95,7 +95,8 @@ def build_pytest(plano: dict, app: dict, escopo: dict, path: Path) -> str:
     usados = uids_usados(plano, app)
     marca = marcas(plano, app)
     inicio = Mapa(app).marca(app["telas"][0]["id"]) or {"by": "xpath", "valor": f"//*[@package={xq(app['pacote'])}]"}
-    nomes_telas = {t["id"]: f"{t['id']} ({t['titulo']})" for t in app["telas"]}
+    # título em uma linha só: vai para comentários (o texto de um diálogo pode ter quebra de linha)
+    nomes_telas = {t["id"]: f"{t['id']} ({' '.join(t['titulo'].split())})" for t in app["telas"]}
     massa = dict(escopo["massa_de_dados"])
     caps = dict(app.get("capabilities") or {})
     appium = (escopo.get("aparelho") or {}).get("appium") or "http://127.0.0.1:4723"
@@ -136,7 +137,10 @@ def build_pytest(plano: dict, app: dict, escopo: dict, path: Path) -> str:
     L += ["}", ""]
     if login and escopo.get("login"):
         L += ["", "def fazer_login(app):"]
-        L += [f'    app.tocar("{u}")' for u in login["caminho"] if u != "login"]
+        caminho = [u for u in login["caminho"] if u != "login"]
+        if caminho:            # a tela de login pode já estar aberta (ex.: o checkout leva até ela)
+            L.append(f'    if not app.na_tela("{login["senha"]}"):')
+            L += [f'        app.tocar("{u}")' for u in caminho]
         if login.get("usuario"):
             L.append(f'    app.preencher("{login["usuario"]}", LOGIN["usuario"])')
         L.append(f'    app.preencher("{login["senha"]}", LOGIN["senha"])')

@@ -1,0 +1,32 @@
+# ApiDemos (Appium) — app de demonstração com os componentes nativos do Android
+# Cobre: caixa de marcar, opção (rádio), chave liga/desliga, campo de texto, diálogo do app e preferência dependente
+#
+# 1. Baixe o app (uma vez) para webtestai/dados/apps/ (a pasta fica fora do Git):
+#    curl -L -o webtestai/dados/apps/ApiDemos-debug-6.0.18.apk https://github.com/appium/android-apidemos/releases/download/v6.0.18/ApiDemos-debug.apk
+# 2. Ligue o emulador (ou conecte o celular) e deixe o Appium instalado (o Web Testaí sobe ele sozinho).
+# 3. Na interface: escolha "App Android" no topo do formulário e carregue este arquivo em Escopo salvo.
+#    Na linha de comando: python main.py --escopo exemplos/mobile/apidemos.yaml --framework pytest
+
+modalidade: mobile
+app: dados/apps/ApiDemos-debug-6.0.18.apk
+objetivo: App de demonstração do Android. Validar os componentes nativos da tela de controles
+  (caixas, opções, chave e campo de texto), um diálogo com OK e Cancel e uma preferência que depende de outra.
+fluxos:
+- Em Views > Controls > 1. Light Theme, marcar a caixa Checkbox 1 deve deixá-la marcada e a Checkbox 2 desmarcada
+- Em Views > Controls > 1. Light Theme, tocar em RadioButton 2 deve deixá-lo marcado e o RadioButton 1 desmarcado
+- Em Views > Controls > 1. Light Theme, tocar na chave OFF deve mudar o texto dela para ON
+- Em Views > Controls > 1. Light Theme, digitar "Web Testai" no campo de texto deve mostrar "Web Testai" no campo
+- Em App > Alert Dialogs, tocar em "OK Cancel dialog with a message" deve abrir um diálogo com os botões OK e Cancel; tocar em Cancel deve fechar o diálogo
+- Em Preference > 3. Preference dependencies, marcar WiFi e tocar em "WiFi settings" deve abrir o diálogo de configuração do WiFi (com OK e Cancel); desmarcado, o item fica desabilitado e não abre nada
+fora_do_escopo:
+- Accessibility, Animation, Content, Graphics, Media, NFC, OS, Text
+- Notificações, alarmes e serviços em segundo plano
+# Telas fundo demais para a exploração automática (3 toques ou mais): toques pelos textos, a partir do app recém-aberto
+caminhos_extras:
+- Views > Controls > 1. Light Theme
+- App > Alert Dialogs > OK Cancel dialog with a message
+- Preference > 3. Preference dependencies > WiFi > WiFi settings
+max_cenarios: 8
+aparelho:
+  plataforma: android
+  avd: WebTestai_API33

@@ -20,6 +20,7 @@ def _rf(value: str) -> str:
     if v.startswith("${") and v.endswith("}"):
         return v                                  # variável da massa de dados
     v = v.replace("\\", "\\\\").replace("  ", " ${SPACE}")
+    v = v.replace("\r", "\\r").replace("\n", "\\n").replace("\t", "\\t")   # quebra de linha crua partia a célula
     if v.startswith("#") or v.startswith(" "):
         v = "\\" + v
     return v or "${EMPTY}"

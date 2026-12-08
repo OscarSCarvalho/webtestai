@@ -147,6 +147,11 @@ class App:
         atual = el.get_attribute("checked") == "true"
         assert atual == marcado, f"Esperado {'marcado' if marcado else 'desmarcado'}"
 
+    def na_tela(self, uid, espera: float = 1.0) -> bool:
+        """O elemento já está visível (sem rolar nem falhar)."""
+        by, valor = self._por(uid)
+        return self._visivel(by, valor, espera) is not None
+
     def esperar_sumir(self, uid, espera: float = 20):
         by, valor = self._por(uid)
         fim = time.time() + espera

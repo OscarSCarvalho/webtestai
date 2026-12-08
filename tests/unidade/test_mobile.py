@@ -224,6 +224,8 @@ def test_robot_gerado_e_valido_e_sem_senha(tmp_path, escopo):
     assert "Tocar    ${M1}    # caminho até a tela" in txt            # navegação completada no bloqueado
     assert "Input Password" in txt and "Preencher Senha    ${M7}    ${SENHA}" in txt
     assert "appium:noReset=${False}" in txt and "appium:newCommandTimeout=${300}" in txt
+    # login: só vai pelo menu se a tela de login ainda não estiver aberta (o checkout pode levar até ela)
+    assert "    IF    not ${aberta}" in txt and "Wait Until Element Is Visible    ${M7}    1s" in txt
 
 
 def test_pytest_gerado_coleta_e_sem_senha(tmp_path, escopo):
@@ -232,13 +234,35 @@ def test_pytest_gerado_coleta_e_sem_senha(tmp_path, escopo):
     assert "10203040" not in txt and 'os.getenv("WEBTESTAI_LOGIN_SENHA", "")' in txt
     assert (tmp_path / "apoio_mobile.py").exists() and (tmp_path / "conftest.py").exists()
     assert '"appium:noReset": False' in txt
+    assert '    if not app.na_tela("M7"):' in txt
     r = subprocess.run([sys.executable, "-m", "pytest", arq.name, "--collect-only", "-q", "-p", "no:cacheprovider"],
                        cwd=tmp_path, capture_output=True, text=True)
     assert r.returncode == 0, r.stdout + r.stderr
     assert "3 tests collected" in r.stdout
 
 
-def test_regerar_outro_framework_sem_aparelho(tmp_path, escopo):
+def test_tela_com_titulo_de_duas_linhas_nao_quebra_os_arquivos(tmp_path, escopo):
+    """Diálogo do ApiDemos: o texto (e o título da tela) tem quebra de linha."""
+    import copy
+    app = copy.deepcopy(APP)
+    texto = "Lorem ipsum dolor\nPlloaso mako nuto"
+    app["telas"][3]["titulo"] = texto
+    m11 = next(e for e in app["elementos"] if e["uid"] == "M11")
+    m11.update(texto=texto, rotulo=texto, localizador={"by": "xpath", "valor": f'//*[@text="{texto}"]'})
+    plano = {"cenarios": [{"nome": "Abrir Dialogo", "fluxo": "Diálogo", "tags": ["navegacao"],
+                           "passos": [{"acao": "tocar", "elemento": "M3"}, {"acao": "verificar_tela", "valor": "T4"}]}],
+             "nao_cobertos": []}
+    from robot.api import TestSuiteBuilder
+    rob = build_tests("robot", plano, app, escopo, tmp_path)
+    assert [t.name for t in TestSuiteBuilder().build(str(rob)).tests] == ["Abrir Dialogo"]
+    assert "Lorem ipsum dolor\\nPlloaso" in rob.read_text(encoding="utf-8")       # \n do Robot, não quebra crua
+    py = build_tests("pytest", plano, app, escopo, tmp_path)
+    r = subprocess.run([sys.executable, "-m", "pytest", py.name, "--collect-only", "-q", "-p", "no:cacheprovider"],
+                       cwd=tmp_path, capture_output=True, text=True)
+    assert r.returncode == 0, r.stdout + r.stderr
+
+
+def test_regerar_outro_framework_sem_aparelho(tmp_path, escopo, monkeypatch):
     import yaml
     from modalidades.mobile.geradores import regenerate
     (tmp_path / "telas.json").write_text(json.dumps(APP), encoding="utf-8")
@@ -246,6 +270,8 @@ def test_regerar_outro_framework_sem_aparelho(tmp_path, escopo):
     (tmp_path / "escopo.yaml").write_text(yaml.safe_dump({"modalidade": "mobile", "app": "dados/apps/mda.apk"}),
                                           encoding="utf-8")
     assert regenerate(tmp_path, "pytest").name == "test_mobile.py"
+    from nucleo import orquestrador
     from nucleo.orquestrador import modalidade_da_pasta, pasta_da_execucao
+    monkeypatch.setattr(orquestrador, "REPORTS_DIR", tmp_path / "reports")   # não cria pasta vazia no reports/ real
     assert modalidade_da_pasta(tmp_path) == "mobile"
     assert pasta_da_execucao("dados/apps/mda-2.3.0-27.apk").name.startswith("mda-2_3_0-27_")

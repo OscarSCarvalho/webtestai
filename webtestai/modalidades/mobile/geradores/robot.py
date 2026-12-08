@@ -189,7 +189,13 @@ def build_robot(plano: dict, app: dict, escopo: dict, path: Path) -> str:
     login = app.get("login")
     if login and escopo.get("login"):
         L += ["", "Fazer Login"]
-        L += [f"{SEP}Tocar{SEP}${{{u}}}" for u in login["caminho"] if u != "login"]
+        caminho = [u for u in login["caminho"] if u != "login"]
+        if caminho:            # a tela de login pode já estar aberta (ex.: o checkout leva até ela)
+            L.append(f"{SEP}${{aberta}}={SEP}Run Keyword And Return Status{SEP}Wait Until Element Is Visible"
+                     f"{SEP}${{{login['senha']}}}{SEP}1s")
+            L.append(f"{SEP}IF{SEP}not ${{aberta}}")
+            L += [f"{SEP}{SEP}Tocar{SEP}${{{u}}}" for u in caminho]
+            L.append(f"{SEP}END")
         if login.get("usuario"):
             L.append(f"{SEP}Preencher{SEP}${{{login['usuario']}}}{SEP}${{LOGIN_USUARIO}}")
         L.append(f"{SEP}Preencher Senha{SEP}${{{login['senha']}}}{SEP}${{LOGIN_SENHA}}")

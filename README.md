@@ -444,7 +444,13 @@ Nos dois, cada ação espera o elemento aparecer (até 10 segundos) e rola a tel
 
 **iOS:** o perfil do aparelho já guarda a plataforma, mas só há execução Android.
 
-**Exemplo pronto:** [`exemplos/mobile/mydemoapp.yaml`](exemplos/mobile/mydemoapp.yaml) testa o *My Demo App* da Sauce Labs (login válido, bloqueado e sem usuário, produto no carrinho, carrinho e checkout pedindo login). As instruções para baixar o `.apk` estão no começo do arquivo.
+**Exemplos prontos** (pasta [`exemplos/mobile/`](exemplos/mobile/); as instruções para baixar cada `.apk` estão no começo do arquivo):
+
+| Escopo | App | O que testa |
+|--------|-----|-------------|
+| `mydemoapp.yaml` | *My Demo App* (Sauce Labs) | Login válido, bloqueado e sem usuário, produto no carrinho, carrinho e checkout pedindo login |
+| `mydemoapp_compra.yaml` | *My Demo App* (o mesmo `.apk`) | Ordenação por preço, quantidade do produto, remover do carrinho, avaliação com estrelas, tela About e checkout logado até o endereço de entrega |
+| `apidemos.yaml` | *ApiDemos* (Appium) | Componentes nativos: caixa de marcar, opção (rádio), chave liga/desliga, campo de texto, diálogo com OK e Cancel e preferência que habilita outra |
 
 ---
 
@@ -772,6 +778,8 @@ Os escopos usados nesses testes estão na pasta [`exemplos/`](exemplos/), pronto
 
 | Loja API (local, `tests/regressao_api/servidor_api.py`) | `api/loja_api.yaml`, `api/loja_api_token.yaml` | Saúde, login por token, criar → consultar → apagar, erros 401/404/422, schema do contrato, autenticação Bearer no escopo | Tudo passando em Robot e pytest |
 | [My Demo App](https://github.com/saucelabs/my-demo-app-android) (Android, emulador API 33) | `mobile/mydemoapp.yaml` | Login válido, bloqueado e sem usuário, produto no carrinho (contador), carrinho, checkout pedindo login | 6 de 6 em Robot e pytest |
+| My Demo App (o mesmo `.apk`) | `mobile/mydemoapp_compra.yaml` | Ordenação por preço, quantidade 2 no contador do carrinho, remover item, avaliação, About, checkout logado até o endereço | 6 de 6 em Robot e pytest |
+| [ApiDemos](https://github.com/appium/android-apidemos) (Android, emulador API 33) | `mobile/apidemos.yaml` | Caixa de marcar, rádio, chave OFF→ON, campo de texto, diálogo OK/Cancel, preferência que habilita outra (o diálogo do WiFi só abre com ela marcada) | 6 de 6 em Robot e pytest |
 
 > A IA pode montar um plano um pouco diferente a cada execução. Se um cenário falhar, gere o plano de novo antes de investigar.
 

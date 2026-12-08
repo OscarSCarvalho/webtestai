@@ -1,0 +1,35 @@
+# My Demo App (Sauce Labs), parte 2 — o mesmo app do mydemoapp.yaml, outros fluxos
+# Cobre: ordenação, quantidade e cor do produto, remover do carrinho, avaliação, About e checkout logado
+#
+# 1. O app é o mesmo do mydemoapp.yaml (webtestai/dados/apps/mda-2.3.0-27.apk). Se ainda não baixou:
+#    curl -L -o webtestai/dados/apps/mda-2.3.0-27.apk https://github.com/saucelabs/my-demo-app-android/releases/download/2.3.0/mda-2.3.0-27.apk
+# 2. Ligue o emulador (ou conecte o celular) e deixe o Appium instalado (o Web Testaí sobe ele sozinho).
+# 3. Na interface: escolha "App Android" no topo do formulário e carregue este arquivo em Escopo salvo.
+#    Na linha de comando: python main.py --escopo exemplos/mobile/mydemoapp_compra.yaml --framework pytest
+
+modalidade: mobile
+app: dados/apps/mda-2.3.0-27.apk
+objetivo: Loja de demonstração para Android. Validar a ordenação do catálogo, a quantidade do produto,
+  o carrinho, a avaliação com estrelas, a tela About e o checkout de quem está logado.
+fluxos:
+- Ordenar o catálogo por preço crescente (Price - Ascending) deve mostrar o produto "Sauce Labs Onesie"
+- Na tela do Sauce Labs Backpack, aumentar a quantidade para 2 e tocar em Add to cart deve mostrar 2 no ícone do carrinho
+- Com o Sauce Labs Backpack no carrinho, tocar em Remove Item deve mostrar "No Items"
+- Tocar numa estrela de avaliação de um produto deve mostrar "Thank you for submitting your review!"
+- Abrir About pelo menu deve mostrar a versão "V.2.3.0-build 27"
+- Logado com o usuário do escopo, com o Sauce Labs Backpack no carrinho, tocar em Proceed To Checkout deve abrir a tela de endereço de entrega ("Enter a shipping address")
+fora_do_escopo:
+- WebView, QR Code Scanner, Geo Location, Drawing, FingerPrint, Virtual USB
+- Login com usuário bloqueado ou inválido (estão no mydemoapp.yaml)
+- Pagamento e finalização do pedido
+# Telas que só existem com algum estado: toques pelos textos, a partir do app recém-aberto.
+# Na tela de login, tocar no usuário da lista preenche usuário e senha (atalho do próprio app).
+caminhos_extras:
+- Sauce Labs Backpack > Add to cart > View cart > Proceed To Checkout > bod@example.com > Login
+login:
+  usuario: bod@example.com
+  senha: '10203040'
+max_cenarios: 8
+aparelho:
+  plataforma: android
+  avd: WebTestai_API33
